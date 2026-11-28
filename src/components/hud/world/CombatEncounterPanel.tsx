@@ -78,13 +78,7 @@ export const CombatEncounterPanel: React.FC<{ onClose: () => void }> = ({ onClos
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 space-y-2">
-        {hostiles.length === 0 ? (
-          <div className="h-full min-h-40 flex flex-col items-center justify-center text-center px-5 text-white/35">
-            <GameIcon name="shield" size={30} />
-            <p className="mt-3 text-xs font-bold uppercase tracking-widest">No hostiles present</p>
-            <p className="mt-1 text-[10px] leading-relaxed">Hostile combatants will appear here when they join the encounter.</p>
-          </div>
-        ) : hostiles.map(monster => {
+        {hostiles.map(monster => {
           const hpPercent = monster.maxHp > 0
             ? Math.max(0, Math.min(100, (monster.hp / monster.maxHp) * 100))
             : 0;

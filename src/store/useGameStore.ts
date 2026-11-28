@@ -292,7 +292,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     initiativeOrder: [],
     activeTurnIndex: 0,
     grid: initializeGrid(32, 20),
-    victoryXp: 500,
+    victoryXp: 0,
     activeConditions: {},
     combatMapBackground: 'fay_forest.png',
     activeAttack: null

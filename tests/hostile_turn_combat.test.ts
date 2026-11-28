@@ -1071,9 +1071,8 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
       await new Promise(r => setTimeout(r, 50));
       await completion;
 
-      const monster = useGameStore.getState().combatState.monsters.find(m => m.id === 'goblin-complete-stale');
-      expect(monster?.x).toBe(2);
-      expect(monster?.y).toBe(6);
+      // The completed encounter no longer retains combat-only monster state.
+      expect(useGameStore.getState().combatState.monsters).toEqual([]);
       expect(actionResolved).toBe(false);
       expect(useUIStore.getState().gameMode).toBe('exploration');
       expect(useGameStore.getState().combatState.initiativeOrder).toEqual([]);
