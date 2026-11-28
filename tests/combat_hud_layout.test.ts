@@ -180,13 +180,15 @@ describe('Combat HUD layout contract (#420)', () => {
   });
 
   it('resolves initiative portraits and enemy profile selection by combatant identity', () => {
+    const initiative = readSource('src/components/hud/world/CombatInitiativeBar.tsx');
     const notification = readSource('src/components/hud/NotificationWindow.tsx');
     const encounter = readSource('src/components/hud/world/CombatEncounterPanel.tsx');
     const store = readSource('src/store/useGameStore.ts');
     const mapAdapter = readSource('src/components/devkit/BattleMapEditor/persistence/battleMapToCombatGrid.ts');
 
     expect(notification).not.toContain('c.name === entry.name');
-    expect(notification).toContain('characters.find(character => character.id === entry.id)');
+    expect(notification).not.toContain('characters.find');
+    expect(initiative).toContain('characters.find(candidate => candidate.id === entry.id)');
     expect(encounter).toContain('const requestId = ++profileRequestId.current');
     expect(encounter).toContain("useUIStore.getState().gameMode !== 'combat'");
     expect(store).toContain('index: monster.index || undefined');
