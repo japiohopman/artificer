@@ -223,8 +223,8 @@ export const ActionPanel: React.FC = () => {
   if (gameMode !== 'combat' || !activeTurnActor) return null;
 
   return (
-    <div className="w-full overflow-hidden rounded-xl border border-dragon-gold/35 bg-stone-950/95 text-white shadow-[0_8px_30px_rgba(0,0,0,0.65)] backdrop-blur-md font-serif">
-      <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-black/40 px-4 py-2">
+    <div className="w-full overflow-hidden rounded-lg border border-dragon-gold/30 bg-stone-950/95 text-white shadow-[0_6px_22px_rgba(0,0,0,0.58)] backdrop-blur-md font-serif">
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-black/40 px-3 py-1.5">
         <div className="min-w-0 flex items-center gap-2">
           <span className="h-2 w-2 shrink-0 rounded-full bg-dragon-gold shadow-[0_0_8px_rgba(212,175,55,0.7)]" />
           <span className="text-[10px] font-black uppercase tracking-[0.2em] text-dragon-gold">Action workspace</span>
@@ -322,18 +322,13 @@ export const ActionPanel: React.FC = () => {
             </div>
           )}
         </div>
-      ) : (
-        <div className="px-4 py-2 text-[9px] uppercase tracking-widest text-white/35">
-          Choose an action around your character to see its available choices here.
-        </div>
-      )}
+      ) : null}
 
-      <div className="border-t border-white/10 bg-black/35 px-3 py-2">
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className="text-[8px] font-black uppercase tracking-[0.2em] text-white/35">Party action economy</span>
-          <span className="text-[7px] uppercase tracking-widest text-white/25">Live character state</span>
+      <div className="border-t border-white/10 bg-black/35 px-2.5 py-1.5">
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <span className="text-[8px] font-black uppercase tracking-[0.18em] text-white/35">Party resources</span>
         </div>
-        <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-1">
+        <div className="flex gap-1.5 overflow-x-auto custom-scrollbar">
           {playableCharacters.map(character => {
             const economy = character.actionEconomy;
             const hasSpellSlotData = character.spellSlots !== undefined && character.spellSlots !== null;
@@ -351,7 +346,7 @@ export const ActionPanel: React.FC = () => {
               <div
                 key={character.id}
                 className={cn(
-                  "min-w-[190px] max-w-[250px] rounded-lg border px-2.5 py-2",
+                  "min-w-[168px] max-w-[210px] rounded-md border px-2 py-1.5",
                   isCurrent ? "border-dragon-gold/60 bg-dragon-gold/10" : "border-white/10 bg-white/[0.03]"
                 )}
               >
@@ -375,7 +370,7 @@ export const ActionPanel: React.FC = () => {
       </div>
 
       {isTargeting && (
-        <div className="flex items-center gap-2 border-t border-dragon-gold/20 bg-dragon-gold/5 px-4 py-1.5">
+        <div className="flex items-center gap-2 border-t border-dragon-gold/20 bg-dragon-gold/5 px-3 py-1">
           <span className="h-1.5 w-1.5 rounded-full bg-dragon-gold animate-pulse" />
           <span className="text-[8px] font-black uppercase tracking-widest text-dragon-gold">Targeting</span>
           <span className="truncate text-[8px] text-white/60">{targetingAction?.description || 'Select a target on the grid.'}</span>

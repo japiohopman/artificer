@@ -104,6 +104,14 @@ export interface LogEntry {
   timestamp: number;
 }
 
+export interface ActiveNotification {
+  id: string;
+  title: string;
+  message: string;
+  type: LogEntry['type'];
+  timestamp: number;
+}
+
 interface GameState {
   // Ruleset Context
   ruleset: '2014' | '2024';
@@ -114,8 +122,9 @@ interface GameState {
   characters: any[]; // For compatibility with minigame components
   activeCharacterId: string;
   
-  // Logs
+  // Logs and transient event notifications
   logs: LogEntry[];
+  activeNotification: ActiveNotification | null;
 
   // Simulator
   activeCards: any[];
@@ -147,9 +156,11 @@ interface GameState {
   setEmotion: (emotion: string) => void;
   setIsGameStarted: (started: boolean) => void;
   
-  // Logs Actions
+  // Logs and notification actions
   addLog: (message: string, type?: LogEntry['type']) => void;
   clearLogs: () => void;
+  notify: (notification: Omit<ActiveNotification, 'id' | 'timestamp'>) => void;
+  clearNotification: (id?: string) => void;
 
   // Dice Actions
   rollDice: (label: string, modifier: number, dieType?: number) => void;
@@ -240,6 +251,7 @@ const getAttackSvgPath = (actionName: string): string => {
 };
 
 let isStartingCombat = false;
+let isCompletingCombat = false;
 // Invalidates delayed hostile-turn callbacks whenever initiative advances or an encounter changes.
 let turnExecutionVersion = 0;
 
@@ -252,6 +264,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   characters: [],
   activeCharacterId: '',
   logs: [],
+  activeNotification: null,
   activeCards: [],
   isDiceReady: false,
   isRolling3D: false,
@@ -416,12 +429,24 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
   })),
 
-  updateMonsterHp: (id, hp) => set((state) => ({
-    combatState: {
-      ...state.combatState,
-      monsters: state.combatState.monsters.map(m => m.id === id ? { ...m, hp: Math.max(0, hp) } : m)
-    }
-  })),
+  updateMonsterHp: (id, hp) => set((state) => {
+    const currentMonster = state.combatState.monsters.find(monster => monster.id === id);
+    const nextHp = Math.max(0, hp);
+    const newlyDefeatedHostile = Boolean(
+      currentMonster && !currentMonster.isAlly && currentMonster.hp > 0 && nextHp === 0
+    );
+    const earnedXp = newlyDefeatedHostile ? Math.max(0, Number(currentMonster?.xp) || 0) : 0;
+
+    return {
+      combatState: {
+        ...state.combatState,
+        victoryXp: (Number(state.combatState.victoryXp) || 0) + earnedXp,
+        monsters: state.combatState.monsters.map(monster =>
+          monster.id === id ? { ...monster, hp: nextHp } : monster
+        )
+      }
+    };
+  }),
 
   addMonsterToCombat: (monster, targetX, targetY) => set((state) => {
     const id = `m-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
@@ -503,9 +528,15 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   removeMonsterFromCombat: (id) => {
     const state = get();
+    const removedMonster = state.combatState.monsters.find(monster => monster.id === id);
+    if (!removedMonster) return;
+
     const prevOrder = state.combatState.initiativeOrder;
-    const removedIndex = prevOrder.findIndex(i => i.id === id);
-    const newOrder = prevOrder.filter(i => i.id !== id);
+    const removedIndex = prevOrder.findIndex(entry => entry.id === id);
+    const newOrder = prevOrder.filter(entry => entry.id !== id);
+    const remainingMonsters = state.combatState.monsters.filter(monster => monster.id !== id);
+    const isDefeatedHostile = !removedMonster.isAlly && removedMonster.hp <= 0;
+    const hasLivingHostiles = remainingMonsters.some(monster => !monster.isAlly && monster.hp > 0);
 
     let newActiveIndex = state.combatState.activeTurnIndex;
     const wasActiveActorRemoved = removedIndex !== -1 && removedIndex === state.combatState.activeTurnIndex;
@@ -523,13 +554,18 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({
       combatState: {
         ...state.combatState,
-        monsters: state.combatState.monsters.filter(m => m.id !== id),
+        monsters: remainingMonsters,
         initiativeOrder: newOrder,
         activeTurnIndex: newActiveIndex
       }
     });
 
-    // When the active combatant is removed, start the turn for the incoming actor at newActiveIndex
+    // Allied NPCs do not keep a finished encounter open.
+    if (isDefeatedHostile && !hasLivingHostiles) {
+      void get().completeCombat(true);
+      return;
+    }
+
     if (wasActiveActorRemoved && newOrder.length > 0) {
       get().startTurnForIndex(newActiveIndex);
     }
@@ -576,33 +612,58 @@ export const useGameStore = create<GameState>((set, get) => ({
   }),
 
   completeCombat: async (victory) => {
-    const { combatState, addLog } = get();
+    if (isCompletingCombat) return;
+    isCompletingCombat = true;
+
+    const { combatState, addLog, notify } = get();
     turnExecutionVersion += 1;
+    const totalXp = victory ? Math.max(0, Number(combatState.victoryXp) || 0) : 0;
 
-    // 1. Calculate XP from current monster state before clearing combat state
-    const totalXp = victory
-      ? combatState.monsters.reduce((acc, m) => acc + (m.isAlly ? 0 : (m.xp || 0)), 0) || 500
-      : 0;
-
-    // 2. Immediately invalidate combat state and initiative order synchronously BEFORE any await
-    set((state) => ({
+    // Close the encounter synchronously before awaiting the XP transaction.
+    set(state => ({
       combatState: {
         ...state.combatState,
+        monsters: [],
         initiativeOrder: [],
-        activeTurnIndex: 0
+        activeTurnIndex: 0,
+        activeConditions: {},
+        activeAttack: null,
+        victoryXp: 0
       }
     }));
     useUIStore.getState().setGameMode('exploration');
 
-    // 3. Award XP and log outcome safely, ensuring exploration mode is preserved even if XP payout fails
     try {
       if (victory) {
-        await useCharacterStore.getState().addPartyXp(totalXp);
+        addLog('Victory! The encounter is complete.', 'success');
+        notify({
+          title: 'Victory!',
+          message: totalXp > 0
+            ? `${totalXp.toLocaleString()} XP earned by the party.`
+            : 'The battlefield is clear.',
+          type: 'success'
+        });
+        if (totalXp > 0) {
+          await useCharacterStore.getState().addPartyXp(totalXp);
+        }
       } else {
-        addLog("The party has been defeated...", 'error');
+        addLog('The party has been defeated...', 'error');
+        notify({
+          title: 'Defeat',
+          message: 'The party has been defeated.',
+          type: 'error'
+        });
       }
     } catch (err) {
-      console.error("Error during completeCombat XP payout:", err);
+      console.error('Error during completeCombat XP payout:', err);
+      addLog('The encounter ended, but the XP reward could not be applied.', 'warning');
+      notify({
+        title: victory ? 'Victory — XP issue' : 'Encounter ended',
+        message: 'The encounter is closed, but the reward could not be applied.',
+        type: 'warning'
+      });
+    } finally {
+      isCompletingCombat = false;
     }
   },
 
@@ -933,6 +994,11 @@ export const useGameStore = create<GameState>((set, get) => ({
     try {
       const { combatState, addLog } = get();
       const charStore = useCharacterStore.getState();
+      const isExistingEncounter = useUIStore.getState().gameMode === 'combat';
+      if (!isExistingEncounter) {
+        get().clearLogs();
+        get().clearRoll();
+      }
       const activeParty = charStore.characters.filter((c: any) => c && c.name !== 'Empty Slot' && (!c.isNpc || c.isRecruitable));
 
       if (activeParty.length === 0) {
@@ -1025,6 +1091,13 @@ export const useGameStore = create<GameState>((set, get) => ({
 
       if (firstActor) {
         addLog(`Encounter started! Round 1 - Turn begins: ${firstActor.name}`, firstActor.isPlayer || firstActor.isAlly ? 'success' : 'warning');
+        if (!isExistingEncounter) {
+          get().notify({
+            title: 'Encounter started',
+            message: `${order.length} combatants entered initiative.`,
+            type: 'info'
+          });
+        }
       }
 
       // Starting or rerolling initiative invalidates pending combat selections and callbacks.
@@ -1038,6 +1111,7 @@ export const useGameStore = create<GameState>((set, get) => ({
           ...state.combatState,
           initiativeOrder: order,
           activeTurnIndex: 0,
+          victoryXp: isExistingEncounter ? state.combatState.victoryXp : 0,
           pcPositions: initialPcPositions,
           playerPos: initialPcPositions[activeParty[0]?.id] || { x: 2, y: 2 },
           monsters: state.combatState.monsters.map(m => m.isAlly ? m : { ...m, awareness: 'combat' as const })
@@ -1092,7 +1166,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       return isActionTurnCurrent() && result.success;
     }
 
-    const { addLog, rollDice3D, rollDiceBackground, updateRollOutcome, updateMonsterHp, removeMonsterFromCombat, activeCharacterId } = get();
+    const { addLog, notify, rollDice3D, rollDiceBackground, updateRollOutcome, updateMonsterHp, removeMonsterFromCombat, activeCharacterId } = get();
     const characterStore = useCharacterStore.getState();
     const { modifyHp } = characterStore;
 
@@ -1327,6 +1401,11 @@ export const useGameStore = create<GameState>((set, get) => ({
       // Play weapon impact hit sound effect
       soundService.playEffect('COMBAT_HIT');
       addLog(`${isCrit ? 'CRITICAL HIT!' : 'HIT!'} (${totalHit} vs AC ${targetAC})`, isCrit ? 'success' : 'info');
+      notify({
+        title: isCrit ? 'Critical hit' : 'Hit',
+        message: `${actor.name} hits ${target.name} (${totalHit} vs AC ${targetAC}).`,
+        type: 'success'
+      });
 
       // 2. Roll Damage
       const damageInfo = action.damage?.[0];
@@ -1377,14 +1456,13 @@ export const useGameStore = create<GameState>((set, get) => ({
         updateMonsterHp(target.id, newHp);
         if (newHp <= 0) {
           addLog(`${target.name} has been defeated!`, 'success');
-          // Delay removal for visual feedback
-          setTimeout(() => {
-            removeMonsterFromCombat(target.id);
-            const { combatState: latestState } = get();
-            if (latestState.monsters.length === 0) {
-              get().completeCombat(true);
-            }
-          }, 1000);
+          notify({
+            title: 'Enemy defeated',
+            message: `${target.name} is out of the fight.`,
+            type: 'success'
+          });
+          // Keep the defeated token visible briefly; removal will finish the encounter if needed.
+          setTimeout(() => removeMonsterFromCombat(target.id), 1000);
         }
       }
     } else {
@@ -1393,6 +1471,11 @@ export const useGameStore = create<GameState>((set, get) => ({
         detail: `${totalHit} vs AC ${targetAC}`
       });
       addLog(`MISS! (${totalHit} vs AC ${targetAC})`, 'warning');
+      notify({
+        title: 'Attack missed',
+        message: `${actor.name} misses ${target.name} (${totalHit} vs AC ${targetAC}).`,
+        type: 'warning'
+      });
     }
 
     return true;
@@ -1410,6 +1493,20 @@ export const useGameStore = create<GameState>((set, get) => ({
   })),
 
   clearLogs: () => set({ logs: [] }),
+
+  notify: (notification) => set({
+    activeNotification: {
+      ...notification,
+      id: crypto.randomUUID(),
+      timestamp: Date.now()
+    }
+  }),
+
+  clearNotification: (id) => set(state => (
+    !id || state.activeNotification?.id === id
+      ? { activeNotification: null }
+      : state
+  )),
 
   rollDice: (label, modifier, dieType = 20) => {
     const notation = `1d${dieType}${modifier >= 0 ? '+' : ''}${modifier !== 0 ? modifier : ''}`;

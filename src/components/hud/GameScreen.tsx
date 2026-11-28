@@ -9,6 +9,7 @@ import { LocationMap } from './game/LocationMap';
 import { NPCDisplay } from './NPCDisplay';
 import { ChatPanel } from './chat/ChatPanel';
 import { NotificationWindow } from './NotificationWindow';
+import { CombatInitiativeBar } from './world/CombatInitiativeBar';
 import { MapNavigation } from './game/MapNavigation';
 import { MapLegend } from './game/MapLegend';
 import { Rest } from './game/Rest';
@@ -155,7 +156,7 @@ export const GameScreen: React.FC = () => {
         gameMode === 'combat' && "z-[60]"
       )}>
         {gameMode === 'combat' && (
-          <div className="w-full max-w-5xl px-4 pb-3 pointer-events-auto">
+          <div className="w-full max-w-4xl px-2 pb-2 pointer-events-auto">
             <ActionPanel />
           </div>
         )}
@@ -214,12 +215,12 @@ export const GameScreen: React.FC = () => {
         </div>
       )}
 
-      {/* 6. TOP: Stationary Notifications */}
-      <div className={cn(
-        "absolute top-0 inset-x-0 z-[200] pointer-events-none",
-        gameMode === 'combat' && "z-[70]"
-      )}>
-        <div className="max-w-5xl mx-auto pointer-events-auto mt-2">
+      {/* Initiative stays separate from compact, transient event feedback. */}
+      <div className="absolute top-0 inset-x-0 z-[200] flex items-start justify-between gap-2 px-2 pointer-events-none">
+        <div className="min-w-0 flex-1 pointer-events-auto">
+          <CombatInitiativeBar />
+        </div>
+        <div className="w-full max-w-[320px] shrink-0 pointer-events-auto">
           <NotificationWindow />
         </div>
       </div>

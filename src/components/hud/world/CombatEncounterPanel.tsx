@@ -7,6 +7,10 @@ import { fetchMonsterData } from '../../../services/storageService';
 
 export const CombatEncounterPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const combatState = useGameStore(state => state.combatState);
+  const logs = useGameStore(state => state.logs);
+  const recentRolls = useGameStore(state => state.recentRolls);
+  const clearLogs = useGameStore(state => state.clearLogs);
+  const clearRoll = useGameStore(state => state.clearRoll);
   const { setFocusedItem, setIsMonsterProfileOpen } = useUIStore();
   const profileRequestId = useRef(0);
 
@@ -16,6 +20,10 @@ export const CombatEncounterPanel: React.FC<{ onClose: () => void }> = ({ onClos
 
   const activeActor = combatState.initiativeOrder[combatState.activeTurnIndex];
   const hostiles = combatState.monsters.filter(monster => !monster.isAlly);
+  const combatLogEntries = [
+    ...logs.map(log => ({ kind: 'log' as const, id: log.id, timestamp: log.timestamp, log, roll: null })),
+    ...recentRolls.map(roll => ({ kind: 'roll' as const, id: roll.id, timestamp: roll.timestamp, log: null, roll }))
+  ].sort((a, b) => b.timestamp - a.timestamp).slice(0, 12);
 
   const openEnemyProfile = async (monster: (typeof hostiles)[number]) => {
     const requestId = ++profileRequestId.current;
@@ -155,10 +163,77 @@ export const CombatEncounterPanel: React.FC<{ onClose: () => void }> = ({ onClos
         })}
       </div>
 
-      <div className="shrink-0 border-t border-white/10 bg-black/30 px-4 py-3 flex items-center justify-between text-[8px] uppercase tracking-widest text-white/30">
-        <span>Combat state</span>
-        <span className="text-dragon-gold">{combatState.initiativeOrder.length} in initiative</span>
-      </div>
+      <section className="flex max-h-[230px] min-h-[150px] shrink-0 flex-col border-t border-dragon-gold/20 bg-black/35">
+        <header className="flex items-center justify-between gap-2 border-b border-white/5 px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <GameIcon name="info" size={13} />
+            <span className="text-[9px] font-black uppercase tracking-[0.2em] text-dragon-gold">Combat log</span>
+            {combatState.victoryXp > 0 && (
+              <span className="truncate text-[8px] font-bold text-emerald-300/80">
+                {combatState.victoryXp.toLocaleString()} XP secured
+              </span>
+            )}
+          </div>
+          {(logs.length > 0 || recentRolls.length > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                clearLogs();
+                clearRoll();
+              }}
+              title="Clear combat log"
+              aria-label="Clear combat log"
+              className="shrink-0 rounded p-1 text-white/30 transition-colors hover:bg-white/10 hover:text-white/80"
+            >
+              <GameIcon name="x" size={12} color="currentColor" />
+            </button>
+          )}
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar px-3 py-1.5">
+          {combatLogEntries.map(entry => entry.kind === 'log' && entry.log ? (
+            <div key={entry.id} className="flex items-start gap-2 border-b border-white/[0.035] py-1 last:border-0">
+              <span className={cn(
+                "mt-1 h-1.5 w-1.5 shrink-0 rounded-full",
+                entry.log.type === 'success' ? "bg-emerald-400" :
+                entry.log.type === 'error' ? "bg-red-400" :
+                entry.log.type === 'warning' ? "bg-amber-400" : "bg-cyan-400"
+              )} />
+              <span className="min-w-0 flex-1 text-[9px] leading-snug text-white/65">{entry.log.message}</span>
+            </div>
+          ) : entry.kind === 'roll' && entry.roll ? (
+            <div key={entry.id} className="flex items-center gap-2 border-b border-white/[0.035] py-1 last:border-0">
+              <GameIcon name="dice" size={11} color="#D4AF37" />
+              <span className="min-w-0 flex-1 truncate text-[9px] text-white/65">
+                <strong className="font-bold text-white/80">{entry.roll.label}</strong>
+                <span className="ml-1 text-white/35">{entry.roll.notation}</span>
+                {entry.roll.rolls.length > 0 && (
+                  <span className="ml-1 text-white/40">
+                    [{entry.roll.rolls.map(die => die.valid === false ? `(${die.result})` : die.result).join(' · ')}]
+                  </span>
+                )}
+                {entry.roll.modifier !== 0 && (
+                  <span className="ml-1 text-white/45">
+                    {entry.roll.modifier > 0 ? '+' : ''}{entry.roll.modifier}
+                  </span>
+                )}
+              </span>
+              <strong className="shrink-0 text-[11px] tabular-nums text-dragon-gold">{entry.roll.total}</strong>
+              {entry.roll.outcome && (
+                <span className={cn(
+                  "shrink-0 text-[7px] font-black uppercase tracking-wide",
+                  entry.roll.outcome.status === 'MISS' || entry.roll.outcome.status === 'FAILED SAVE'
+                    ? "text-red-300"
+                    : entry.roll.outcome.status === 'CANCELLED'
+                      ? "text-white/35"
+                      : "text-emerald-300"
+                )}>
+                  {entry.roll.outcome.status}
+                </span>
+              )}
+            </div>
+          ) : null)}
+        </div>
+      </section>
     </div>
   );
 };

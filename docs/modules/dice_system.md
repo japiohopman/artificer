@@ -29,9 +29,11 @@ The system uses ONE dice runtime.
 ## Gameplay Roll History & Notifications
 - `useGameStore.rollDice3D()` and `useGameStore.rollDiceBackground()` publish structured `DiceResult` objects to the shared `recentRolls` history.
 - Roll records retain notation, total, individual faces, dropped-die state, modifier, source, optional seed, and provenance (action, actor, target, ruleset and source system).
-- `NotificationWindow.tsx` presents recent results and lets the player inspect a specific roll. Combat and spell attack rolls also retain their outcome (HIT, MISS, CRITICAL HIT, SAVED or FAILED SAVE).
+- `CombatEncounterPanel.tsx` owns the compact Combat Log during an encounter. It merges recent system events with structured dice results, including individual faces, modifiers, totals, and outcomes.
+- `CombatInitiativeBar.tsx` owns the compact initiative strip; it is separate from the event notification surface.
+- `NotificationWindow.tsx` is reserved for short-lived, explicitly triggered gameplay events (for example hits, misses, defeated enemies, victory, and defeat). It auto-dismisses and does not render history.
 - The old `DiceRollOverlay.tsx` remains a legacy presentation component and is not mounted as a second notification surface.
-- Clear Notifications clears both ordinary system logs and the recent roll history.
+- The Combat Log can clear system events and recent roll history without changing transient notification state.
 
 ## Character Creator API
 - **4d6 Drop-Lowest**: Character Creator rolls ability scores using the `diceService.rollAbilityScore()` API.
