@@ -34,16 +34,21 @@ describe('Combat HUD layout contract (#420)', () => {
     expect(source).not.toContain('fetchMonsterData(baseName)');
   });
 
-  it('uses initiative as the combat notification header and keeps region/zoom in the exploration branch', () => {
-    const source = readSource('src/components/hud/NotificationWindow.tsx');
+  it('keeps initiative separate from transient event notifications', () => {
+    const initiative = readSource('src/components/hud/world/CombatInitiativeBar.tsx');
+    const notification = readSource('src/components/hud/NotificationWindow.tsx');
+    const screen = readSource('src/components/hud/GameScreen.tsx');
 
-    expect(source).toContain('const isCombat = gameMode === \'combat\'');
-    expect(source).toContain('Encounter initiative');
-    expect(source).not.toContain('Next Turn');
-    expect(source).toContain('{activeActor.name}');
-    expect(source).toContain('currentLocation?.name');
-    expect(source).toContain('Zoom {mapZoom}');
-    expect(source).toContain("const role = entry.isPlayer ? 'PC' : entry.isAlly ? 'ALLY' : 'HOSTILE'");
+    expect(initiative).toContain('initiativeOrder.map');
+    expect(initiative).toContain('activeTurnIndex');
+    expect(initiative).toContain('Reroll initiative');
+    expect(notification).toContain('activeNotification');
+    expect(notification).toContain('clearNotification(notification.id)');
+    expect(notification).not.toContain('recentRolls');
+    expect(notification).not.toContain('logs');
+    expect(notification).not.toContain('bg-dragon-red');
+    expect(screen).not.toContain('pointer-events-auto mt-2');
+    expect(screen).toContain('<CombatInitiativeBar />');
   });
 
   it('provides a 3–6 item radial action layer around the current playable actor', () => {
@@ -144,14 +149,46 @@ describe('Combat HUD layout contract (#420)', () => {
     expect(source).toContain('uiState.setTargetingAction(null)');
   });
 
+  it('keeps structured rolls in the encounter Combat Log, not event notifications', () => {
+    const encounter = readSource('src/components/hud/world/CombatEncounterPanel.tsx');
+    const notification = readSource('src/components/hud/NotificationWindow.tsx');
+    const overlay = readSource('src/dice_roller/DiceRollOverlay.tsx');
+
+    expect(encounter).toContain('Combat log');
+    expect(encounter).toContain('recentRolls');
+    expect(encounter).toContain('entry.roll.rolls');
+    expect(encounter).toContain('entry.roll.outcome.status');
+    expect(encounter).toContain('clearRoll()');
+    expect(notification).toContain('activeNotification');
+    expect(notification).not.toContain('Recent dice rolls');
+    expect(notification).not.toContain('Encounter initiative');
+    expect(notification).not.toContain('logs');
+    expect(overlay).toContain('recentRolls.map');
+  });
+
+  it('uses the visible weapon d20 result as the only hit-resolution roll', () => {
+    const source = readSource('src/store/useGameStore.ts');
+    const start = source.indexOf('// 1. Roll to Hit');
+    const end = source.indexOf('return true;', start);
+    const attackResolution = source.slice(start, end);
+
+    expect(start).toBeGreaterThan(-1);
+    expect(attackResolution).toContain('let hitRoll = await rollDice3D');
+    expect(attackResolution).toContain('const totalHit = hitRoll.total');
+    expect(attackResolution).not.toContain('Math.random');
+    expect(attackResolution).toContain('updateRollOutcome(hitRoll.id');
+  });
+
   it('resolves initiative portraits and enemy profile selection by combatant identity', () => {
+    const initiative = readSource('src/components/hud/world/CombatInitiativeBar.tsx');
     const notification = readSource('src/components/hud/NotificationWindow.tsx');
     const encounter = readSource('src/components/hud/world/CombatEncounterPanel.tsx');
     const store = readSource('src/store/useGameStore.ts');
     const mapAdapter = readSource('src/components/devkit/BattleMapEditor/persistence/battleMapToCombatGrid.ts');
 
     expect(notification).not.toContain('c.name === entry.name');
-    expect(notification).toContain('characters.find(character => character.id === entry.id)');
+    expect(notification).not.toContain('characters.find');
+    expect(initiative).toContain('characters.find(candidate => candidate.id === entry.id)');
     expect(encounter).toContain('const requestId = ++profileRequestId.current');
     expect(encounter).toContain("useUIStore.getState().gameMode !== 'combat'");
     expect(store).toContain('index: monster.index || undefined');
@@ -180,7 +217,8 @@ describe('Combat HUD layout contract (#420)', () => {
     expect(source).toContain('activeTurnActor.id');
     expect(source).toContain('playableCharacters.map');
     expect(source).toContain('character.spellSlots');
-    expect(source).toContain('Party action economy');
+    expect(source).toContain('Party resources');
+    expect(source).not.toContain('Choose an action around your character');
     expect(source).toContain('Hostile turn');
     expect(source).toContain('Ally turn');
     expect(source).toContain('End Turn remains available around the actor');
