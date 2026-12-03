@@ -1,6 +1,6 @@
 {
   "ruleset": "2014",
-  "level": 0,
+  "level": 1,
   "xp": 0,
   "saveVersion": 2,
   "gender": "Female",
@@ -234,6 +234,174 @@
       "quantity": 1,
       "addedAt": 1789092470771,
       "kind": "equipment"
+    },
+    "dagger_23rp3i1mt": {
+      "id": "dagger_23rp3i1mt",
+      "template": "dagger",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "clothes_common_0wo4lg7ch": {
+      "id": "clothes_common_0wo4lg7ch",
+      "template": "clothes_common",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "gold_f4hvhk0no": {
+      "id": "gold_f4hvhk0no",
+      "template": "gold",
+      "quantity": 10,
+      "addedAt": 1795891435348,
+      "kind": "currency"
+    },
+    "rope_hempen_50ft_j8knqunv4": {
+      "id": "rope_hempen_50ft_j8knqunv4",
+      "template": "rope_hempen_50ft",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "clothes_common_akj6iekgq": {
+      "id": "clothes_common_akj6iekgq",
+      "template": "clothes_common",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "gold_s65nhulu1": {
+      "id": "gold_s65nhulu1",
+      "template": "gold",
+      "quantity": 10,
+      "addedAt": 1795891435348,
+      "kind": "currency"
+    },
+    "spear_33qwzhfdm": {
+      "id": "spear_33qwzhfdm",
+      "template": "spear",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "clothes_common_o9w6fsnhz": {
+      "id": "clothes_common_o9w6fsnhz",
+      "template": "clothes_common",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "gold_vu71wgs9a": {
+      "id": "gold_vu71wgs9a",
+      "template": "gold",
+      "quantity": 10,
+      "addedAt": 1795891435348,
+      "kind": "currency"
+    },
+    "staff_zmvgbeqim": {
+      "id": "staff_zmvgbeqim",
+      "template": "staff",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "clothes_travelers_h3h141ekg": {
+      "id": "clothes_travelers_h3h141ekg",
+      "template": "clothes_travelers",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "gold_1fnztnzbu": {
+      "id": "gold_1fnztnzbu",
+      "template": "gold",
+      "quantity": 10,
+      "addedAt": 1795891435348,
+      "kind": "currency"
+    },
+    "book_cd54fj1pf": {
+      "id": "book_cd54fj1pf",
+      "template": "book",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "book"
+    },
+    "clothes_common_t69hsjqgs": {
+      "id": "clothes_common_t69hsjqgs",
+      "template": "clothes_common",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "gold_c2llwfhw8": {
+      "id": "gold_c2llwfhw8",
+      "template": "gold",
+      "quantity": 10,
+      "addedAt": 1795891435348,
+      "kind": "currency"
+    },
+    "clothes_fine_j7tnza6qi": {
+      "id": "clothes_fine_j7tnza6qi",
+      "template": "clothes_fine",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "signet_ring_zoxx0mmdv": {
+      "id": "signet_ring_zoxx0mmdv",
+      "template": "signet_ring",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "trinket"
+    },
+    "gold_vnwxb2v5s": {
+      "id": "gold_vnwxb2v5s",
+      "template": "gold",
+      "quantity": 25,
+      "addedAt": 1795891435348,
+      "kind": "currency"
+    },
+    "herbalism_kit_zmipubjhn": {
+      "id": "herbalism_kit_zmipubjhn",
+      "template": "herbalism_kit",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "clothes_common_fjrqty73e": {
+      "id": "clothes_common_fjrqty73e",
+      "template": "clothes_common",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "gold_aodqavdga": {
+      "id": "gold_aodqavdga",
+      "template": "gold",
+      "quantity": 5,
+      "addedAt": 1795891435348,
+      "kind": "currency"
+    },
+    "crowbar_z7x2mkms4": {
+      "id": "crowbar_z7x2mkms4",
+      "template": "crowbar",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "clothes_common_e0cy1z0pl": {
+      "id": "clothes_common_e0cy1z0pl",
+      "template": "clothes_common",
+      "quantity": 1,
+      "addedAt": 1795891435348,
+      "kind": "adventuring_gear"
+    },
+    "gold_rycw20fmj": {
+      "id": "gold_rycw20fmj",
+      "template": "gold",
+      "quantity": 15,
+      "addedAt": 1795891435348,
+      "kind": "currency"
     }
   },
   "containers": {
@@ -337,6 +505,109 @@
         {
           "id": "bag_23",
           "itemId": null
+        }
+      ]
+    },
+    "backpack_slot2": {
+      "id": "backpack_slot2",
+      "type": "backpack",
+      "ownerId": "slot2",
+      "slots": [
+        {
+          "id": "bag_0",
+          "itemId": "dagger_23rp3i1mt"
+        },
+        {
+          "id": "bag_1",
+          "itemId": "clothes_common_0wo4lg7ch"
+        },
+        {
+          "id": "bag_2",
+          "itemId": "gold_f4hvhk0no"
+        },
+        {
+          "id": "bag_3",
+          "itemId": "rope_hempen_50ft_j8knqunv4"
+        },
+        {
+          "id": "bag_4",
+          "itemId": "clothes_common_akj6iekgq"
+        },
+        {
+          "id": "bag_5",
+          "itemId": "gold_s65nhulu1"
+        },
+        {
+          "id": "bag_6",
+          "itemId": "spear_33qwzhfdm"
+        },
+        {
+          "id": "bag_7",
+          "itemId": "clothes_common_o9w6fsnhz"
+        },
+        {
+          "id": "bag_8",
+          "itemId": "gold_vu71wgs9a"
+        },
+        {
+          "id": "bag_9",
+          "itemId": "staff_zmvgbeqim"
+        },
+        {
+          "id": "bag_10",
+          "itemId": "clothes_travelers_h3h141ekg"
+        },
+        {
+          "id": "bag_11",
+          "itemId": "gold_1fnztnzbu"
+        },
+        {
+          "id": "bag_12",
+          "itemId": "book_cd54fj1pf"
+        },
+        {
+          "id": "bag_13",
+          "itemId": "clothes_common_t69hsjqgs"
+        },
+        {
+          "id": "bag_14",
+          "itemId": "gold_c2llwfhw8"
+        },
+        {
+          "id": "bag_15",
+          "itemId": "clothes_fine_j7tnza6qi"
+        },
+        {
+          "id": "bag_16",
+          "itemId": "signet_ring_zoxx0mmdv"
+        },
+        {
+          "id": "bag_17",
+          "itemId": "gold_vnwxb2v5s"
+        },
+        {
+          "id": "bag_18",
+          "itemId": "herbalism_kit_zmipubjhn"
+        },
+        {
+          "id": "bag_19",
+          "itemId": "clothes_common_fjrqty73e"
+        },
+        {
+          "id": "bag_20",
+          "itemId": "gold_aodqavdga"
+        },
+        {
+          "id": "bag_21",
+          "itemId": "crowbar_z7x2mkms4"
+        },
+        {
+          "id": "bag_22",
+          "itemId": "clothes_common_e0cy1z0pl"
+        },
+        {
+          "id": "bag_23",
+          "itemId": "gold_rycw20fmj"
         }
       ]
     }
@@ -462,152 +733,7 @@
       }
     ]
   },
-  "backpack": [
-    {
-      "index": "dagger",
-      "name": "Dagger",
-      "url": "/assets/atlas/equipment/json/dagger.json",
-      "quantity": 1
-    },
-    {
-      "index": "clothes_common",
-      "name": "Common Clothes",
-      "url": "/assets/atlas/equipment/json/clothes_common.json",
-      "quantity": 1
-    },
-    {
-      "index": "gold",
-      "name": "Gold",
-      "url": "/assets/atlas/equipment/json/gold.json",
-      "quantity": 10
-    },
-    {
-      "index": "rope_hempen_50ft",
-      "name": "Hempen Rope (50 ft)",
-      "url": "/assets/atlas/equipment/json/rope_hempen_50ft.json",
-      "quantity": 1
-    },
-    {
-      "index": "clothes_common",
-      "name": "Common Clothes",
-      "url": "/assets/atlas/equipment/json/clothes_common.json",
-      "quantity": 1
-    },
-    {
-      "index": "gold",
-      "name": "Gold",
-      "url": "/assets/atlas/equipment/json/gold.json",
-      "quantity": 10
-    },
-    {
-      "index": "spear",
-      "name": "Spear",
-      "url": "/assets/atlas/equipment/json/spear.json",
-      "quantity": 1
-    },
-    {
-      "index": "clothes_common",
-      "name": "Common Clothes",
-      "url": "/assets/atlas/equipment/json/clothes_common.json",
-      "quantity": 1
-    },
-    {
-      "index": "gold",
-      "name": "Gold",
-      "url": "/assets/atlas/equipment/json/gold.json",
-      "quantity": 10
-    },
-    {
-      "index": "staff",
-      "name": "Staff",
-      "url": "/assets/atlas/equipment/json/staff.json",
-      "quantity": 1
-    },
-    {
-      "index": "clothes_travelers",
-      "name": "Traveler's Clothes",
-      "url": "/assets/atlas/equipment/json/clothes_travelers.json",
-      "quantity": 1
-    },
-    {
-      "index": "gold",
-      "name": "Gold",
-      "url": "/assets/atlas/equipment/json/gold.json",
-      "quantity": 10
-    },
-    {
-      "index": "book",
-      "name": "Book",
-      "url": "/assets/atlas/equipment/json/book.json",
-      "quantity": 1
-    },
-    {
-      "index": "clothes_common",
-      "name": "Common Clothes",
-      "url": "/assets/atlas/equipment/json/clothes_common.json",
-      "quantity": 1
-    },
-    {
-      "index": "gold",
-      "name": "Gold",
-      "url": "/assets/atlas/equipment/json/gold.json",
-      "quantity": 10
-    },
-    {
-      "index": "clothes_fine",
-      "name": "Fine Clothes",
-      "url": "/assets/atlas/equipment/json/clothes_fine.json",
-      "quantity": 1
-    },
-    {
-      "index": "signet_ring",
-      "name": "Signet Ring",
-      "url": "/assets/atlas/equipment/json/signet_ring.json",
-      "quantity": 1
-    },
-    {
-      "index": "gold",
-      "name": "Gold",
-      "url": "/assets/atlas/equipment/json/gold.json",
-      "quantity": 25
-    },
-    {
-      "index": "herbalism_kit",
-      "name": "Herbalism Kit",
-      "url": "/assets/atlas/equipment/json/herbalism_kit.json",
-      "quantity": 1
-    },
-    {
-      "index": "clothes_common",
-      "name": "Common Clothes",
-      "url": "/assets/atlas/equipment/json/clothes_common.json",
-      "quantity": 1
-    },
-    {
-      "index": "gold",
-      "name": "Gold",
-      "url": "/assets/atlas/equipment/json/gold.json",
-      "quantity": 5
-    },
-    {
-      "index": "crowbar",
-      "name": "Crowbar",
-      "url": "/assets/atlas/equipment/json/crowbar.json",
-      "quantity": 1
-    },
-    {
-      "index": "clothes_common",
-      "name": "Dark Common Clothes",
-      "url": "/assets/atlas/equipment/json/clothes_common.json",
-      "quantity": 1
-    },
-    {
-      "index": "gold",
-      "name": "Gold",
-      "url": "/assets/atlas/equipment/json/gold.json",
-      "quantity": 15
-    }
-  ],
+  "backpack": [],
   "inventory": {},
   "knownSpells": [
     {
@@ -729,8 +855,8 @@
   ],
   "spellSlots": {
     "1": {
-      "current": 0,
-      "max": 0
+      "current": 2,
+      "max": 2
     }
   },
   "choices": {},
@@ -742,13 +868,38 @@
   "tokenUrl": "/assets/atlas/enemies/tokens/heroes/DruidStaff.webp",
   "name": "Phelaia",
   "id": "slot2",
-  "hp": 4,
-  "maxHp": 4,
+  "hp": 6,
+  "maxHp": 6,
   "discoveredLocationIds": [
     "waterdeep",
     "baldurs_gate",
     "neverwinter"
   ],
   "exploredAreas": [],
-  "lastSaved": "2026-09-11T02:08:23.660Z"
+  "lastSaved": "2026-11-28T18:56:32.353Z",
+  "avatarUrl": "/data/character_save/images/slot2/slot2_avatar.webp",
+  "imageUrl": "/data/character_save/images/slot2/slot2_portrait.webp",
+  "matrixUrl": "/data/character_save/images/slot2/slot2_matrix.webp",
+  "actionEconomy": {
+    "actions": {
+      "current": 1,
+      "max": 1
+    },
+    "bonusActions": {
+      "current": 1,
+      "max": 1
+    },
+    "reactions": {
+      "current": 1,
+      "max": 1
+    },
+    "movement": {
+      "current": 30,
+      "max": 30
+    },
+    "objectInteractions": {
+      "current": 1,
+      "max": 1
+    }
+  }
 }
