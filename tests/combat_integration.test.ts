@@ -5,7 +5,7 @@ import { join } from 'path';
 import { deserializeBattleMap } from '../src/components/devkit/BattleMapEditor/persistence/battleMapSerializer';
 import { validateBattleMap } from '../src/components/devkit/BattleMapEditor/persistence/battleMapValidator';
 import { migrateBattleMap } from '../src/components/devkit/BattleMapEditor/persistence/battleMapMigration';
-import { battleMapToCombatGrid } from '../src/components/devkit/BattleMapEditor/persistence/battleMapToCombatGrid';
+import { hydrateBattleMapToCombatGrid } from '../src/components/devkit/BattleMapEditor/persistence/battleMapToCombatGrid';
 import { isMoveBlockedByWalls, checkLoS, findPath } from '../src/components/combat/combatUtils';
 
 describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests', () => {
@@ -39,9 +39,9 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
   });
 
   describe('2. BattleMap -> CombatGrid Adapter Direct Conversion', () => {
-    it('maps cell terrain identity (stone, grass, mud) into TacticalCell types', () => {
+    it('maps cell terrain identity (stone, grass, mud) into TacticalCell types', async () => {
       const map = migrateBattleMap(deserializeBattleMap(rawJson));
-      const converted = battleMapToCombatGrid(map);
+      const converted = await hydrateBattleMapToCombatGrid(map, '2014');
 
       expect(converted.grid.length).toBe(10);
       expect(converted.grid[0].length).toBe(12);
@@ -54,9 +54,9 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
       expect(converted.grid[5][5].type).toBe('floor'); // unpainted default
     });
 
-    it('returns authored wall/door boundary segments in the adapter output', () => {
+    it('returns authored wall/door boundary segments in the adapter output', async () => {
       const map = migrateBattleMap(deserializeBattleMap(rawJson));
-      const converted = battleMapToCombatGrid(map);
+      const converted = await hydrateBattleMapToCombatGrid(map, '2014');
 
       expect(converted.walls).toBeDefined();
       expect(converted.walls.length).toBe(2);
@@ -64,9 +64,9 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
       expect(converted.walls[1].type).toBe('door');
     });
 
-    it('resolves explicit party spawn entry point without turning spawn tokens into active combatants', () => {
+    it('resolves explicit party spawn entry point without turning spawn tokens into active combatants', async () => {
       const map = migrateBattleMap(deserializeBattleMap(rawJson));
-      const converted = battleMapToCombatGrid(map);
+      const converted = await hydrateBattleMapToCombatGrid(map, '2014');
 
       // Entry point output
       expect(converted.partySpawnPos).toEqual({ x: 2, y: 2 });
@@ -75,7 +75,7 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
       expect(converted.monsters.some(m => m.name === 'Party Spawn Point')).toBe(false);
     });
 
-    it('returns null partySpawnPos if no player token or entrance marker exists', () => {
+    it('returns null partySpawnPos if no player token or entrance marker exists', async () => {
       const map = migrateBattleMap(deserializeBattleMap(rawJson));
       const mapNoSpawn = {
         ...map,
@@ -83,13 +83,13 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
         portals: [],
         markers: []
       };
-      const converted = battleMapToCombatGrid(mapNoSpawn);
+      const converted = await hydrateBattleMapToCombatGrid(mapNoSpawn, '2014');
       expect(converted.partySpawnPos).toBeNull();
     });
 
-    it('resolves enemy tokens to CombatMonster objects referencing Atlas store data', () => {
+    it('resolves enemy tokens to CombatMonster objects referencing Atlas store data', async () => {
       const map = migrateBattleMap(deserializeBattleMap(rawJson));
-      const converted = battleMapToCombatGrid(map);
+      const converted = await hydrateBattleMapToCombatGrid(map, '2014');
 
       expect(converted.monsters.length).toBe(1);
       const goblin = converted.monsters[0];
@@ -100,7 +100,7 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
       expect(goblin.hp).toBeGreaterThan(0);
     });
 
-    it('reads spawn marker coordinates for partySpawnPos and excludes all marker and player tokens from monsters', () => {
+    it('reads spawn marker coordinates for partySpawnPos and excludes all marker and player tokens from monsters', async () => {
       const map = migrateBattleMap(deserializeBattleMap(rawJson));
       const mapWithMarkers = {
         ...map,
@@ -133,7 +133,7 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
         ]
       };
 
-      const converted = battleMapToCombatGrid(mapWithMarkers);
+      const converted = await hydrateBattleMapToCombatGrid(mapWithMarkers, '2014');
 
       expect(converted.partySpawnPos).toEqual({ x: 8, y: 7 });
       expect(converted.monsters.some(m => m.id === 'marker-spawn-1' || m.id === 'marker-note-1' || m.id === 'pc-entry-1')).toBe(false);
@@ -143,9 +143,9 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
       ]);
     });
 
-    it('preserves boundary edge doors without overwriting underlying cell terrain', () => {
+    it('preserves boundary edge doors without overwriting underlying cell terrain', async () => {
       const map = migrateBattleMap(deserializeBattleMap(rawJson));
-      const converted = battleMapToCombatGrid(map);
+      const converted = await hydrateBattleMapToCombatGrid(map, '2014');
 
       // Door exists as boundary edge
       const doorEdge = converted.walls.find(w => w.type === 'door');
@@ -156,7 +156,7 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
       expect(converted.grid[6][5].type).not.toBe('door');
     });
 
-    it('preserves cell hazards and explicit portal definitions in adapter output', () => {
+    it('preserves cell hazards and explicit portal definitions in adapter output', async () => {
       const map = migrateBattleMap(deserializeBattleMap(rawJson));
       // Add a structured hazard to cell (2, 2)
       map.terrain = map.terrain.map(t => {
@@ -175,7 +175,7 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
         return t;
       });
 
-      const converted = battleMapToCombatGrid(map);
+      const converted = await hydrateBattleMapToCombatGrid(map, '2014');
       expect(converted.grid[2][2].hazards).toBeDefined();
       expect(converted.grid[2][2].hazards!.length).toBe(1);
       expect(converted.grid[2][2].hazards![0].type).toBe('fire');
@@ -189,9 +189,9 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
   });
 
   describe('3. Wall Semantics & Boundary Interactions', () => {
-    it('treats walls as cell edge boundaries rather than globally blocking entire cells', () => {
+    it('treats walls as cell edge boundaries rather than globally blocking entire cells', async () => {
       const map = migrateBattleMap(deserializeBattleMap(rawJson));
-      const converted = battleMapToCombatGrid(map);
+      const converted = await hydrateBattleMapToCombatGrid(map, '2014');
       const walls = converted.walls;
 
       const fromSouth = { x: 5, y: 5 };
@@ -208,9 +208,9 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
       expect(converted.grid[5][5].type).not.toBe('wall');
     });
 
-    it('blocks Line of Sight across wall boundaries and allows LoS through open doors', () => {
+    it('blocks Line of Sight across wall boundaries and allows LoS through open doors', async () => {
       const map = migrateBattleMap(deserializeBattleMap(rawJson));
-      const converted = battleMapToCombatGrid(map);
+      const converted = await hydrateBattleMapToCombatGrid(map, '2014');
       const walls = converted.walls;
 
       const posA = { x: 5, y: 5 };
@@ -237,9 +237,9 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
       expect(isMoveBlockedByWalls({ x: 1, y: 1 }, { x: 1, y: 0 }, lowWallList)).toBe(true);
     });
 
-    it('pathfinding respects boundary wall crossings', () => {
+    it('pathfinding respects boundary wall crossings', async () => {
       const map = migrateBattleMap(deserializeBattleMap(rawJson));
-      const runtime = battleMapToCombatGrid(map);
+      const runtime = await hydrateBattleMapToCombatGrid(map, '2014');
 
       const path = findPath({ x: 5, y: 5 }, { x: 5, y: 4 }, runtime.grid, [], { x: -1, y: -1 }, 'Medium', runtime.walls);
       expect(path).not.toBeNull();

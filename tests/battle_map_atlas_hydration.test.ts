@@ -1,0 +1,307 @@
+import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import {
+  battleMapToCombatGrid,
+  hydrateBattleMapToCombatGrid
+} from '../src/components/devkit/BattleMapEditor/persistence/battleMapToCombatGrid';
+import { fetchMonsterData } from '../src/services/storageService';
+import { useAtlasStore } from '../src/store/useAtlasStore';
+
+type Ruleset = '2014' | '2024';
+
+const goblinIndex = 'tjwqogi3a4ual7lc';
+const oldAdultBlackDragonIndex = 'm4ex4mu5ihcr3tmf';
+const adultBlackDragon2024Index = 'mmadultblackdrag';
+
+const readRecord = (ruleset: Ruleset, index: string) => {
+  const relativePath = ruleset === '2014'
+    ? 'public/assets/atlas/enemies/json/14/humanoid/tjwqogi3a4ual7lc.json'
+    : 'public/assets/atlas/enemies/json/24/dragon/mmadultblackdrag.json';
+  return JSON.parse(readFileSync(join(process.cwd(), relativePath), 'utf8'));
+};
+
+const createRecord = (ruleset: Ruleset, index = goblinIndex, overrides: Record<string, any> = {}) => ({
+  ...readRecord(ruleset, index),
+  index,
+  ruleset,
+  rulesetContext: ruleset,
+  ...overrides
+});
+
+const createEntry = (ruleset: Ruleset, index: string, name: string) => ({
+  index,
+  name,
+  ruleset,
+  path: ruleset === '2014'
+    ? '/assets/atlas/enemies/json/14/humanoid/' + index + '.json'
+    : '/assets/atlas/enemies/json/24/dragon/' + index + '.json'
+});
+
+const createMap = (tokens: Array<Record<string, any>>) => ({
+  version: 2,
+  id: 'atlas-hydration-test',
+  name: 'Atlas Hydration Test',
+  metadata: {
+    createdAt: '2026-12-15T00:00:00.000Z',
+    updatedAt: '2026-12-15T00:00:00.000Z',
+    theme: 'fay_forest'
+  },
+  dimensions: { width: 10, height: 10 },
+  grid: { type: 'square', cellSize: 40, unit: 'ft', scale: 5, visible: true, snap: true },
+  background: { type: 'image', value: 'fay_forest.png', opacity: 1 },
+  terrain: [],
+  edges: [],
+  walls: [],
+  objects: [],
+  tokens: [
+    { id: 'party-spawn', name: 'Party Spawn', type: 'player', x: 1, y: 1, size: 'Medium' },
+    ...tokens
+  ],
+  labels: [],
+  markers: [],
+  portals: [],
+  layers: []
+} as any);
+
+const loaders = (
+  entries: ReturnType<typeof createEntry>[],
+  records: Record<string, any>,
+  onLoad?: (index: string, ruleset: Ruleset) => void
+) => ({
+  loadMonsterList: async (_ruleset: Ruleset) => entries,
+  loadMonsterData: async (index: string, ruleset: Ruleset) => {
+    onLoad?.(index, ruleset);
+    return records[ruleset + ':' + index] ?? null;
+  }
+});
+
+describe('BattleMap canonical Atlas hydration (#436)', () => {
+  it('hydrates a map with an empty Atlas Zustand list from the active ruleset index and full JSON', async () => {
+    useAtlasStore.setState({ monstersList: [], monstersListRuleset: null });
+
+    const map = createMap([
+      { id: 'enemy-goblin', name: 'Goblin Scout', index: 'goblin', type: 'enemy', x: 6, y: 7, size: 'Small' }
+    ]);
+    const result = await hydrateBattleMapToCombatGrid(map, '2014');
+
+    expect(result.monsters).toHaveLength(1);
+    expect(result.monsters[0].index).toBe(goblinIndex);
+    expect(result.monsters[0].hp).toBe(7);
+    expect(result.monsters[0].maxHp).toBe(7);
+    expect(result.monsters[0].stats).toEqual({ str: 8, dex: 14, con: 10, int: 10, wis: 8, cha: 8 });
+    expect(result.monsters[0].armor_class).toBe(12);
+    expect(result.monsters[0].speed).toBe(6);
+    expect(result.monsters[0].perception).toBe(9);
+    expect(result.monsters[0].actions?.some(action => action.name === 'scimitar')).toBe(true);
+    expect(useAtlasStore.getState().monstersList).toEqual([]);
+  });
+
+  it('rejects a category/list summary that is not a full monster JSON record', async () => {
+    const summary = {
+      index: goblinIndex,
+      name: 'goblin',
+      ruleset: '2014',
+      hit_points: 7,
+      armor_class: 12,
+      speed: { walk: '30 ft.' }
+    };
+    const map = createMap([
+      { id: 'summary-token', name: 'Goblin', index: goblinIndex, type: 'enemy', x: 3, y: 3, size: 'Small' }
+    ]);
+
+    await expect(hydrateBattleMapToCombatGrid(
+      map,
+      '2014',
+      loaders([createEntry('2014', goblinIndex, 'goblin')], { ['2014:' + goblinIndex]: summary })
+    )).rejects.toThrow(/missing canonical ability scores|only a list summary/i);
+  });
+
+  it('preserves canonical Atlas mechanics and distinct portrait/token artwork plus token overrides', async () => {
+    const canonical = createRecord('2014', goblinIndex);
+    const map = createMap([
+      {
+        id: 'enemy-token',
+        name: 'Goblin Scout',
+        index: goblinIndex,
+        type: 'enemy',
+        x: 4,
+        y: 6,
+        size: 'Large',
+        imageUrl: '/assets/custom/goblin-token-override.webp'
+      }
+    ]);
+    const result = await hydrateBattleMapToCombatGrid(
+      map,
+      '2014',
+      loaders([createEntry('2014', goblinIndex, 'goblin')], { ['2014:' + goblinIndex]: canonical })
+    );
+    const monster = result.monsters[0];
+
+    expect(monster.id).toBe('enemy-token');
+    expect(monster.x).toBe(4);
+    expect(monster.y).toBe(6);
+    expect(monster.size).toBe('Large');
+    expect(monster.hp).toBe(canonical.hit_points);
+    expect(monster.maxHp).toBe(canonical.hit_points);
+    expect(monster.stats).toEqual(canonical.stats);
+    expect(monster.armor_class).toBe(12);
+    expect(monster.speed).toBe(6);
+    expect(monster.senses).toEqual(canonical.senses);
+    expect(monster.actions).toEqual(canonical.actions);
+    expect(monster.special_abilities).toEqual(canonical.special_abilities);
+    expect(monster.tokenUrl).toBe('/assets/custom/goblin-token-override.webp');
+    expect(monster.imageUrl).toBe('/assets/atlas/enemies/images/goblin.webp');
+  });
+
+  it('fails explicitly when an Atlas index or full JSON file cannot be resolved', async () => {
+    const map = createMap([
+      { id: 'missing-token', name: 'Missing Creature', index: 'not-a-real-atlas-index', type: 'enemy', x: 5, y: 5, size: 'Medium' }
+    ]);
+
+    await expect(hydrateBattleMapToCombatGrid(
+      map,
+      '2014',
+      loaders([createEntry('2014', goblinIndex, 'goblin')], {})
+    )).rejects.toThrow(/unresolved Atlas index/i);
+
+    await expect(hydrateBattleMapToCombatGrid(
+      createMap([{ id: 'missing-file-token', name: 'Goblin', index: goblinIndex, type: 'enemy', x: 5, y: 5, size: 'Medium' }]),
+      '2014',
+      loaders([createEntry('2014', goblinIndex, 'goblin')], {})
+    )).rejects.toThrow(/could not be loaded/i);
+  });
+
+  it('fails explicitly for hostile records without an actionable Atlas attack definition', async () => {
+    const incomplete = createRecord('2014', goblinIndex, { actions: [] });
+    const map = createMap([
+      { id: 'no-attack-token', name: 'Unarmed Monster', index: goblinIndex, type: 'enemy', x: 5, y: 5, size: 'Medium' }
+    ]);
+
+    await expect(hydrateBattleMapToCombatGrid(
+      map,
+      '2014',
+      loaders([createEntry('2014', goblinIndex, 'goblin')], { ['2014:' + goblinIndex]: incomplete })
+    )).rejects.toThrow(/no canonical attack action/i);
+  });
+
+  it('resolves a legacy token without an index only when its exact Atlas name match is unique', async () => {
+    const map = createMap([
+      { id: 'legacy-token', name: 'Goblin', type: 'enemy', x: 5, y: 5, size: 'Medium' }
+    ]);
+    const record = createRecord('2014', goblinIndex);
+
+    const result = await hydrateBattleMapToCombatGrid(
+      map,
+      '2014',
+      loaders([createEntry('2014', goblinIndex, 'Goblin')], { ['2014:' + goblinIndex]: record })
+    );
+    expect(result.monsters[0].index).toBe(goblinIndex);
+
+    await expect(hydrateBattleMapToCombatGrid(
+      map,
+      '2014',
+      loaders([
+        createEntry('2014', goblinIndex, 'Goblin'),
+        createEntry('2014', 'second-goblin-id', 'goblin')
+      ], {})
+    )).rejects.toThrow(/matches 2 records/i);
+  });
+
+  it('translates a legacy 2014 Foundry ID to a unique 2024 Atlas record without rewriting the map token', async () => {
+    const map = createMap([
+      { id: 'legacy-dragon-token', name: 'Adult Black Dragon', index: oldAdultBlackDragonIndex, type: 'enemy', x: 8, y: 8, size: 'Huge' }
+    ]);
+    const oldRecord = {
+      ...createRecord('2014', oldAdultBlackDragonIndex, { name: 'adult black dragon' }),
+      index: oldAdultBlackDragonIndex,
+      ruleset: '2014',
+      rulesetContext: '2014'
+    };
+    const currentRecord = {
+      ...readRecord('2024', adultBlackDragon2024Index),
+      index: adultBlackDragon2024Index,
+      ruleset: '2024',
+      rulesetContext: '2024'
+    };
+    const calls: string[] = [];
+    const result = await hydrateBattleMapToCombatGrid(
+      map,
+      '2024',
+      loaders(
+        [createEntry('2024', adultBlackDragon2024Index, 'adult black dragon')],
+        {
+          ['2014:' + oldAdultBlackDragonIndex]: oldRecord,
+          ['2024:' + adultBlackDragon2024Index]: currentRecord
+        },
+        (index, ruleset) => calls.push(ruleset + ':' + index)
+      )
+    );
+
+    expect(calls).toContain('2014:' + oldAdultBlackDragonIndex);
+    expect(calls).toContain('2024:' + adultBlackDragon2024Index);
+    expect(result.monsters[0].index).toBe(adultBlackDragon2024Index);
+    expect(map.tokens[1].index).toBe(oldAdultBlackDragonIndex);
+    expect(result.monsters[0].hp).toBe(currentRecord.hit_points);
+    expect(result.monsters[0].actions).toEqual(currentRecord.actions);
+  });
+
+  it('rejects a full record whose ruleset identity differs from the active ruleset', async () => {
+    const wrongRuleset = createRecord('2014', goblinIndex);
+    const map = createMap([
+      { id: 'cross-contamination-token', name: 'Goblin', index: goblinIndex, type: 'enemy', x: 5, y: 5, size: 'Medium' }
+    ]);
+
+    await expect(hydrateBattleMapToCombatGrid(
+      map,
+      '2024',
+      loaders([createEntry('2024', goblinIndex, 'Goblin')], { ['2024:' + goblinIndex]: wrongRuleset })
+    )).rejects.toThrow(/belongs to 2014, not the active 2024 ruleset/i);
+  });
+
+  it('loads one full Atlas record for repeated indexes but preserves each token as a separate combatant', async () => {
+    let calls = 0;
+    const record = createRecord('2014', goblinIndex);
+    const map = createMap([
+      { id: 'goblin-a', name: 'Goblin A', index: goblinIndex, type: 'enemy', x: 2, y: 3, size: 'Small' },
+      { id: 'goblin-b', name: 'Goblin B', index: goblinIndex, type: 'enemy', x: 7, y: 6, size: 'Small' }
+    ]);
+
+    const result = await hydrateBattleMapToCombatGrid(
+      map,
+      '2014',
+      loaders([createEntry('2014', goblinIndex, 'goblin')], { ['2014:' + goblinIndex]: record }, () => { calls += 1; })
+    );
+
+    expect(calls).toBe(1);
+    expect(result.monsters.map(monster => monster.id)).toEqual(['goblin-a', 'goblin-b']);
+    expect(result.monsters.map(monster => [monster.x, monster.y])).toEqual([[2, 3], [7, 6]]);
+  });
+
+  it('requires supplied hydrated records at the pure adapter boundary', () => {
+    const map = createMap([
+      { id: 'unhydrated-token', name: 'Goblin', index: goblinIndex, type: 'enemy', x: 2, y: 3, size: 'Small' }
+    ]);
+    expect(() => battleMapToCombatGrid(map)).toThrow(/without hydrated Atlas data/i);
+  });
+
+  it('rejects Atlas data with missing canonical ability scores rather than manufacturing defaults', async () => {
+    const invalid = createRecord('2014', goblinIndex, { stats: { str: 8 } });
+    const map = createMap([
+      { id: 'invalid-stats-token', name: 'Goblin', index: goblinIndex, type: 'enemy', x: 2, y: 3, size: 'Small' }
+    ]);
+
+    await expect(hydrateBattleMapToCombatGrid(
+      map,
+      '2014',
+      loaders([createEntry('2014', goblinIndex, 'goblin')], { ['2014:' + goblinIndex]: invalid })
+    )).rejects.toThrow(/missing canonical ability scores/i);
+  });
+
+  it('keeps token art out of the normalized portrait URL when only one Atlas art role is present', async () => {
+    const record = await fetchMonsterData(goblinIndex, '2014');
+    expect(record).not.toBeNull();
+    expect(record.imageUrl).toBe('/assets/atlas/enemies/images/goblin.webp');
+    expect(record.image).toBe('/assets/atlas/enemies/tokens/humanoid/Goblin.webp');
+  });
+});

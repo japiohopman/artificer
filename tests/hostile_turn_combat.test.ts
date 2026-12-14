@@ -2380,13 +2380,16 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
         tokens: [
           { id: 'spawn-marker', name: 'Party Spawn', type: 'marker', x: 8, y: 7, size: 'Medium' },
           { id: 'cue-marker', name: 'Trap Trigger', type: 'marker', x: 5, y: 5, size: 'Medium' },
-          { id: 'npc-1', name: 'Scout Ally', type: 'npc', x: 7, y: 7, size: 'Medium' },
-          { id: 'enemy-1', name: 'Map Goblin', type: 'enemy', x: 2, y: 2, size: 'Medium' }
+          { id: 'npc-1', name: 'Scout Ally', index: goblinData.index, type: 'npc', x: 7, y: 7, size: 'Medium' },
+          { id: 'enemy-1', name: 'Map Goblin', index: goblinData.index, type: 'enemy', x: 2, y: 2, size: 'Medium' }
         ],
         labels: [],
         markers: [],
         layers: []
-      });
+      }, new Map([
+        ['npc-1', { ...goblinData, rulesetContext: '2014' }],
+        ['enemy-1', { ...goblinData, rulesetContext: '2014' }]
+      ]));
 
       expect(rep.partySpawnPos).toEqual({ x: 8, y: 7 });
       expect(rep.monsters.some(m => m.id === 'spawn-marker' || m.id === 'cue-marker')).toBe(false);

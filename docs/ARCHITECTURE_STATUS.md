@@ -65,7 +65,8 @@ CombatGrid
 ### Integration & Boundary Rules
 - **Authoring Source:** `public/assets/atlas/combat/combat_maps/` holds canonical JSON authoring files.
 - **Loader Ownership:** `battleMapStorage.ts` owns server map fetching, validation, and migration.
-- **Adapter Ownership:** `battleMapToCombatGrid.ts` converts authoring data into runtime `TacticalCell[][]` grid, monster references, background, and player entry points (`partySpawnPos`).
+- **Atlas Hydration Boundary (#436):** `hydrateBattleMapToCombatGrid()` resolves every non-player/non-marker token against `fetchMonsterList(activeRuleset)` and the full `fetchMonsterData(index, activeRuleset)` record before runtime conversion. Legacy aliases and cross-ruleset IDs are accepted only when they resolve to exactly one active-ruleset Atlas record; saved MapToken IDs are not rewritten.
+- **Pure Adapter Ownership:** `battleMapToCombatGrid.ts` converts the authoring map plus an explicit token-ID → full Atlas-record map into `TacticalCell[][]` and `CombatMonster[]`. It does not read the Atlas store, fetch data, or invent generic monster HP, ability scores, AC, movement, or attacks.
 - **Wall Semantics:** Walls are represented as boundary line segments in `combatState.walls`, keeping cells navigable while enforcing physical edge collisions for movement and line-of-sight.
 - **Terrain Semantics:** Authoring cell terrain types (stone, grass, wood, mud, water, ice, etc.) survive conversion into `TacticalCell.type`.
 - **Hostile Monster Turns (#418):** `executeMonsterTurn` consumes canonical `combatState.walls` for pathfinding and line-of-sight, resolves attack ranges from canonical Atlas equipment records (respecting `thrown` and reach), forbids wall-penetrating attacks, and prevents duplicate/stale turn advancement.

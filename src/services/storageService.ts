@@ -688,7 +688,7 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024')
   const finalResult = {
     ...normalized,
     rulesetContext: actualRuleset,
-    imageUrl: normalizeImageUrl(normalized.imageUrl || normalized.image || normalized.image_url || data.imageUrl, 'enemies', index, normalized.name)
+    imageUrl: normalizeImageUrl(normalized.imageUrl || normalized.image_url, 'enemies', index, normalized.name)
   };
   monsterCache[cacheKey] = finalResult;
   return finalResult;

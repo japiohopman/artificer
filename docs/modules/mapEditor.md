@@ -193,7 +193,7 @@ Supported concepts include:
 - terrain
 - measurements
 
-Monster placements reference Artificer Atlas data.
+Monster placements store the canonical Atlas index. The editor's bestiary is refreshed when `useGameStore.ruleset` changes, and both canvas and context-menu placement use the same token creation function. Existing legacy tokens are hydrated through exact aliases or a unique cross-ruleset name match without rewriting the saved token.
 
 ## Grid
 
@@ -227,7 +227,7 @@ The UI components call only clean, isolated save/load/import/export routines.
 
 ## Combat Integration
 
-The adapter `persistence/battleMapToCombatGrid.ts` translates authoring data into the runtime representation required by the tactical combat engine.
+The asynchronous `hydrateBattleMapToCombatGrid()` boundary resolves each creature token against the active ruleset's canonical enemy index and full Atlas JSON before deployment. `battleMapToCombatGrid()` then remains a pure conversion function that accepts the explicit token-ID-to-record map. Unknown, ambiguous, incomplete, or attack-less hostile records fail with actionable errors rather than creating generic combatants.
 
 The editor does not duplicate movement, initiative, action economy or other combat rules.
 
