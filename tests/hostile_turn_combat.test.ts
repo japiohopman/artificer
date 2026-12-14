@@ -1458,11 +1458,12 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
       await Promise.all([
         useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Concurrent A' }, 6, 2),
         useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Concurrent B' }, 6, 3),
-        useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Dead Goblin', hit_points: 0, hp: 0 }, 6, 4)
+        useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Dead Goblin', hit_points: 0, hp: 0 }, 6, 4),
+        useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Dead Override Goblin', hp: 0 }, 6, 5)
       ]);
 
       let state = useGameStore.getState().combatState;
-      expect(state.monsters).toHaveLength(3);
+      expect(state.monsters).toHaveLength(4);
       expect(state.initiativeOrder.map(e => e.name)).toEqual(['Phelaia', 'Concurrent A', 'Concurrent B']);
 
       // Re-adding the same runtime combatant must not duplicate monsters or initiative entries.
@@ -1715,6 +1716,130 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
         partySpawnPos: { x: 2, y: 2 },
         monsters: []
       });
+      expect(useGameStore.getState().combatState.initiativeOrder).toEqual([]);
+      expect(useGameStore.getState().combatState.monsters).toEqual([]);
+    });
+
+    it('preserves ally classification and excludes dead map tokens on loadCombatMap, and ignores superseded loads', async () => {
+      installDeterministicInitiativeRoller({
+        Phelaia: 16,
+        'Map Ally': 14,
+        'Map Hostile': 10,
+        'Dead Map Orc': 20
+      });
+      useUIStore.setState({ gameMode: 'combat' });
+
+      await useGameStore.getState().loadCombatMap({
+        grid: createGrid(),
+        walls: [],
+        background: 'stone_keep.png',
+        partySpawnPos: { x: 2, y: 2 },
+        monsters: [
+          {
+            id: 'map-ally-1',
+            name: 'Map Ally',
+            type: 'npc',
+            hp: 20,
+            maxHp: 20,
+            x: 3,
+            y: 2,
+            awareness: 'idle',
+            viewDirection: 1,
+            perception: 10,
+            speed: 6,
+            isAlly: true,
+            actions: []
+          },
+          {
+            id: 'map-hostile-1',
+            name: 'Map Hostile',
+            type: 'enemy',
+            hp: 15,
+            maxHp: 15,
+            x: 7,
+            y: 7,
+            awareness: 'idle',
+            viewDirection: 3,
+            perception: 10,
+            speed: 6,
+            isAlly: false,
+            actions: orcData.actions
+          },
+          {
+            id: 'map-dead-1',
+            name: 'Dead Map Orc',
+            type: 'enemy',
+            hp: 0,
+            maxHp: 15,
+            x: 8,
+            y: 7,
+            awareness: 'idle',
+            viewDirection: 3,
+            perception: 10,
+            speed: 6,
+            isAlly: false,
+            actions: orcData.actions
+          }
+        ]
+      });
+
+      const loadedState = useGameStore.getState().combatState;
+      expect(loadedState.initiativeOrder.map(e => ({ id: e.id, isPlayer: e.isPlayer, isAlly: e.isAlly }))).toEqual([
+        { id: 'char-hero', isPlayer: true, isAlly: false },
+        { id: 'map-ally-1', isPlayer: true, isAlly: true },
+        { id: 'map-hostile-1', isPlayer: false, isAlly: false }
+      ]);
+
+      // If combat completes while an earlier loadCombatMap is waiting on an in-flight startCombat,
+      // the superseded load must not re-start combat afterwards.
+      let releaseHeroRoll!: (res: any) => void;
+      let signalHeroRollStarted!: () => void;
+      const heroRollStarted = new Promise<void>((resolve) => { signalHeroRollStarted = resolve; });
+
+      useGameStore.setState({
+        rollDiceBackground: async (notation, label, context) => {
+          if (context?.actorName === 'Phelaia') {
+            signalHeroRollStarted();
+            return await new Promise((resolve) => { releaseHeroRoll = resolve; });
+          }
+          return {
+            id: `roll-${context?.actorId}`,
+            notation,
+            label,
+            total: 10,
+            modifier: 0,
+            rolls: [{ die: 20, result: 10, valid: true }],
+            timestamp: Date.now(),
+            context
+          } as any;
+        }
+      });
+
+      const inFlightStart = useGameStore.getState().startCombat();
+      await heroRollStarted;
+
+      const supersededLoad = useGameStore.getState().loadCombatMap({
+        grid: createGrid(),
+        walls: [],
+        background: 'fay_forest.png',
+        partySpawnPos: { x: 2, y: 2 },
+        monsters: []
+      });
+
+      await useGameStore.getState().completeCombat(false);
+      releaseHeroRoll({
+        id: 'roll-hero',
+        notation: '1d20+1',
+        label: 'Initiative: Phelaia',
+        total: 15,
+        modifier: 1,
+        rolls: [{ die: 20, result: 14, valid: true }],
+        timestamp: Date.now()
+      });
+
+      await Promise.all([inFlightStart, supersededLoad]);
+
+      expect(useUIStore.getState().gameMode).toBe('exploration');
       expect(useGameStore.getState().combatState.initiativeOrder).toEqual([]);
       expect(useGameStore.getState().combatState.monsters).toEqual([]);
     });

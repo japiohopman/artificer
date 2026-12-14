@@ -561,8 +561,8 @@ export const useGameStore = create<GameState>((set, get) => ({
 
       const isAlly = Boolean(monster.isAlly);
       const isEncounterRunning = state.combatState.initiativeOrder.length > 0 || isStartingCombat;
-      const resolvedHp = monster.hit_points ?? monster.hp ?? 10;
-      const resolvedMaxHp = monster.hit_points ?? monster.maxHp ?? monster.hp ?? 10;
+      const resolvedHp = monster.hp ?? monster.hit_points ?? 10;
+      const resolvedMaxHp = monster.maxHp ?? monster.hit_points ?? monster.hp ?? 10;
 
       const newMonster: CombatMonster = {
         id,
@@ -580,12 +580,12 @@ export const useGameStore = create<GameState>((set, get) => ({
         perception: monster.senses?.passive_perception || 10,
         speed: monster.speed?.walk ? parseInt(monster.speed.walk) / 5 : 6,
         stats: {
-          str: monster.strength || monster.stats?.str || 10,
-          dex: monster.dexterity || monster.stats?.dex || 10,
-          con: monster.constitution || monster.stats?.con || 10,
-          int: monster.intelligence || monster.stats?.int || 10,
-          wis: monster.wisdom || monster.stats?.wis || 10,
-          cha: monster.charisma || monster.stats?.cha || 10
+          str: monster.stats?.str ?? monster.strength ?? 10,
+          dex: monster.stats?.dex ?? monster.dexterity ?? 10,
+          con: monster.stats?.con ?? monster.constitution ?? 10,
+          int: monster.stats?.int ?? monster.intelligence ?? 10,
+          wis: monster.stats?.wis ?? monster.wisdom ?? 10,
+          cha: monster.stats?.cha ?? monster.charisma ?? 10
         },
         armor_class: monster.armor_class,
         isAlly,
@@ -1144,7 +1144,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   loadCombatMap: async (representation) => {
     turnExecutionVersion += 1;
-    encounterGeneration += 1;
+    const loadGeneration = ++encounterGeneration;
     pendingInitiativeMonsterIds.clear();
 
     const uiState = useUIStore.getState();
@@ -1177,7 +1177,13 @@ export const useGameStore = create<GameState>((set, get) => ({
       if (activeStartCombatPromise) {
         await activeStartCombatPromise;
       }
-      await get().startCombat();
+      if (
+        loadGeneration === encounterGeneration &&
+        !isCompletingCombat &&
+        useUIStore.getState().gameMode === 'combat'
+      ) {
+        await get().startCombat();
+      }
     }
   },
 
