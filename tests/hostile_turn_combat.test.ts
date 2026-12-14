@@ -4,6 +4,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { checkLoS, findPath, isMoveBlockedByWalls, getDistance } from '../src/components/combat/combatUtils';
 import { fetchEquipmentData } from '../src/services/storageService';
+import { battleMapToCombatGrid } from '../src/components/devkit/BattleMapEditor/persistence/battleMapToCombatGrid';
 import { atlasService } from '../src/services/atlasService';
 import { useGameStore } from '../src/store/useGameStore';
 import { useCharacterStore } from '../src/store/useCharacterStore';
@@ -1844,6 +1845,141 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
       expect(useUIStore.getState().gameMode).toBe('exploration');
       expect(useGameStore.getState().combatState.initiativeOrder).toEqual([]);
       expect(useGameStore.getState().combatState.monsters).toEqual([]);
+    });
+
+    it('preserves authored non-default BattleMap partySpawnPos across active combat load, multi-PC overlap avoidance, and fresh encounter reset', async () => {
+      installDeterministicInitiativeRoller({ Phelaia: 16, Lyra: 12, 'Spawn Blocker': 8 });
+      useUIStore.setState({ gameMode: 'combat' });
+
+      await useGameStore.getState().loadCombatMap({
+        grid: createGrid(),
+        walls: [],
+        background: 'stone_keep.png',
+        partySpawnPos: { x: 8, y: 7 },
+        monsters: []
+      });
+
+      const singlePcState = useGameStore.getState().combatState;
+      expect(singlePcState.playerPos).toEqual({ x: 8, y: 7 });
+      expect(singlePcState.pcPositions?.['char-hero']).toEqual({ x: 8, y: 7, rotation: 0 });
+
+      // Multi-PC load when a monster occupies the authored spawn tile: no overlaps, valid grid bounds, aligned playerPos.
+      useCharacterStore.setState({
+        activeCharacterId: 'char-hero',
+        characters: [makeHero('char-hero', 'Phelaia', 14), makeHero('char-lyra', 'Lyra', 10)]
+      });
+
+      await useGameStore.getState().loadCombatMap({
+        grid: createGrid(),
+        walls: [],
+        background: 'stone_keep.png',
+        partySpawnPos: { x: 8, y: 7 },
+        monsters: [
+          {
+            id: 'blocker-1',
+            name: 'Spawn Blocker',
+            type: 'enemy',
+            hp: 15,
+            maxHp: 15,
+            x: 8,
+            y: 7,
+            awareness: 'idle',
+            viewDirection: 3,
+            perception: 10,
+            speed: 6,
+            isAlly: false,
+            actions: orcData.actions
+          }
+        ]
+      });
+
+      const multiPcState = useGameStore.getState().combatState;
+      const heroPos = multiPcState.pcPositions?.['char-hero'];
+      const lyraPos = multiPcState.pcPositions?.['char-lyra'];
+      expect(heroPos).toBeDefined();
+      expect(lyraPos).toBeDefined();
+      expect(`${heroPos!.x},${heroPos!.y}`).not.toBe('8,7');
+      expect(`${lyraPos!.x},${lyraPos!.y}`).not.toBe('8,7');
+      expect(`${heroPos!.x},${heroPos!.y}`).not.toBe(`${lyraPos!.x},${lyraPos!.y}`);
+      for (const pos of [heroPos!, lyraPos!]) {
+        expect(pos.x).toBeGreaterThanOrEqual(0);
+        expect(pos.x).toBeLessThan(10);
+        expect(pos.y).toBeGreaterThanOrEqual(0);
+        expect(pos.y).toBeLessThan(10);
+      }
+      const activeId = useCharacterStore.getState().activeCharacterId;
+      expect(multiPcState.playerPos).toEqual({
+        x: multiPcState.pcPositions![activeId].x,
+        y: multiPcState.pcPositions![activeId].y
+      });
+
+      // Completing combat clears the BattleMap spawn override so ordinary startCombat uses { x: 2, y: 2 }.
+      await useGameStore.getState().completeCombat(false);
+      useCharacterStore.setState({
+        activeCharacterId: 'char-hero',
+        characters: [makeHero('char-hero', 'Phelaia', 12)]
+      });
+      await useGameStore.getState().startCombat();
+
+      const freshState = useGameStore.getState().combatState;
+      expect(freshState.playerPos).toEqual({ x: 2, y: 2 });
+      expect(freshState.pcPositions?.['char-hero']).toEqual({ x: 2, y: 2, rotation: 0 });
+    });
+
+    it('excludes BattleMap marker tokens from monsters and initiativeOrder while keeping enemy, npc, and authored spawn intact', async () => {
+      installDeterministicInitiativeRoller({
+        Phelaia: 16,
+        'Scout Ally': 14,
+        'Map Goblin': 10
+      });
+      useUIStore.setState({ gameMode: 'combat' });
+
+      const rep = battleMapToCombatGrid({
+        version: 2,
+        id: 'marker-exclusion-test',
+        name: 'Marker Exclusion Test',
+        metadata: {
+          createdAt: '2026-12-14T00:00:00.000Z',
+          updatedAt: '2026-12-14T00:00:00.000Z',
+          theme: 'fay_forest'
+        },
+        dimensions: { width: 10, height: 10 },
+        grid: { type: 'square', cellSize: 40, unit: 'ft', scale: 5, visible: true, snap: true },
+        background: { type: 'image', value: 'fay_forest.png', opacity: 1 },
+        terrain: [],
+        edges: [],
+        objects: [],
+        tokens: [
+          { id: 'spawn-marker', name: 'Party Spawn', type: 'marker', x: 8, y: 7, size: 'Medium' },
+          { id: 'cue-marker', name: 'Trap Trigger', type: 'marker', x: 5, y: 5, size: 'Medium' },
+          { id: 'npc-1', name: 'Scout Ally', type: 'npc', x: 7, y: 7, size: 'Medium' },
+          { id: 'enemy-1', name: 'Map Goblin', type: 'enemy', x: 2, y: 2, size: 'Medium' }
+        ],
+        labels: [],
+        markers: [],
+        layers: []
+      });
+
+      expect(rep.partySpawnPos).toEqual({ x: 8, y: 7 });
+      expect(rep.monsters.some(m => m.id === 'spawn-marker' || m.id === 'cue-marker')).toBe(false);
+
+      await useGameStore.getState().loadCombatMap({
+        grid: rep.grid,
+        monsters: rep.monsters,
+        background: rep.background,
+        walls: rep.walls,
+        partySpawnPos: rep.partySpawnPos!
+      });
+
+      const state = useGameStore.getState().combatState;
+      expect(state.playerPos).toEqual({ x: 8, y: 7 });
+      expect(state.pcPositions?.['char-hero']).toEqual({ x: 8, y: 7, rotation: 0 });
+      expect(state.monsters.map(m => m.id)).toEqual(['npc-1', 'enemy-1']);
+      expect(state.initiativeOrder.map(e => ({ id: e.id, isPlayer: e.isPlayer, isAlly: e.isAlly }))).toEqual([
+        { id: 'char-hero', isPlayer: true, isAlly: false },
+        { id: 'npc-1', isPlayer: true, isAlly: true },
+        { id: 'enemy-1', isPlayer: false, isAlly: false }
+      ]);
     });
 
   });

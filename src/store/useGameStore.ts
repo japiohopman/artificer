@@ -74,6 +74,7 @@ export interface CombatMonster {
 
 export interface CombatState {
   playerPos: { x: number; y: number };
+  partySpawnPos?: { x: number; y: number };
   pcPositions?: Record<string, { x: number; y: number; rotation?: number }>;
   monsters: CombatMonster[];
   initiativeOrder: Array<{
@@ -197,7 +198,7 @@ interface GameState {
   completeCombat: (victory: boolean) => Promise<void>;
   startTurnForIndex: (targetIndex: number) => void;
   nextTurn: () => void;
-  startCombat: () => Promise<void>;
+  startCombat: (options?: { partySpawnPos?: { x: number; y: number } }) => Promise<void>;
   loadCombatMap: (representation: {
     grid: TacticalCell[][];
     monsters: CombatMonster[];
@@ -319,6 +320,117 @@ const rollCombatMonsterInitiativeEntry = async (
     isPlayer: Boolean(monster.isAlly),
     isAlly: Boolean(monster.isAlly)
   };
+};
+
+const clampGridCoordinate = (
+  pos: { x: number; y: number },
+  grid: TacticalCell[][]
+): { x: number; y: number } => {
+  const gridHeight = Array.isArray(grid) ? grid.length : 0;
+  const gridWidth = gridHeight > 0 && Array.isArray(grid[0]) ? grid[0].length : 0;
+  if (gridWidth <= 0 || gridHeight <= 0) {
+    return { x: Math.round(pos.x), y: Math.round(pos.y) };
+  }
+  return {
+    x: Math.max(0, Math.min(gridWidth - 1, Math.round(pos.x))),
+    y: Math.max(0, Math.min(gridHeight - 1, Math.round(pos.y)))
+  };
+};
+
+/**
+ * Resolves non-overlapping starting coordinates for each active party member.
+ * Uses the authored BattleMap spawn point when present, falling back to the
+ * default { x: 2, y: 2 } staging layout for fresh encounters.
+ */
+const resolvePartyStartPositions = (
+  activeParty: any[],
+  monsters: CombatMonster[],
+  grid: TacticalCell[][],
+  authoredOrigin?: { x: number; y: number },
+  preferredLeadId?: string
+): {
+  pcPositions: Record<string, { x: number; y: number; rotation: number }>;
+  leadCharacterId?: string;
+} => {
+  const pcPositions: Record<string, { x: number; y: number; rotation: number }> = {};
+  if (activeParty.length === 0) {
+    return { pcPositions };
+  }
+
+  const occupiedPositions = new Set<string>();
+  monsters.forEach(m => occupiedPositions.add(`${m.x},${m.y}`));
+
+  if (!authoredOrigin) {
+    activeParty.forEach((c: any, index: number) => {
+      let x = 2 + Math.floor(index / 3);
+      let y = 2 + (index % 3);
+
+      while (occupiedPositions.has(`${x},${y}`)) {
+        y++;
+        if (y > 6) {
+          y = 2;
+          x++;
+        }
+      }
+
+      occupiedPositions.add(`${x},${y}`);
+      pcPositions[c.id] = { x, y, rotation: 0 };
+    });
+
+    return { pcPositions, leadCharacterId: activeParty[0]?.id };
+  }
+
+  const gridHeight = Array.isArray(grid) ? grid.length : 0;
+  const gridWidth = gridHeight > 0 && Array.isArray(grid[0]) ? grid[0].length : 0;
+  const origin = clampGridCoordinate(authoredOrigin, grid);
+
+  const leadMember =
+    (preferredLeadId ? activeParty.find((c: any) => c.id === preferredLeadId) : undefined) ||
+    activeParty[0];
+  const orderedParty = [
+    leadMember,
+    ...activeParty.filter((c: any) => c.id !== leadMember.id)
+  ];
+
+  const isCellAvailable = (x: number, y: number): boolean => {
+    if (gridWidth > 0 && gridHeight > 0) {
+      if (x < 0 || x >= gridWidth || y < 0 || y >= gridHeight) return false;
+      if (grid[y]?.[x]?.type === 'wall') return false;
+    }
+    return !occupiedPositions.has(`${x},${y}`);
+  };
+
+  const maxRadius = Math.max(gridWidth, gridHeight, orderedParty.length + 2);
+
+  orderedParty.forEach((c: any) => {
+    let chosen: { x: number; y: number } | null = null;
+
+    for (let radius = 0; radius <= maxRadius && !chosen; radius += 1) {
+      if (radius === 0) {
+        if (isCellAvailable(origin.x, origin.y)) {
+          chosen = { x: origin.x, y: origin.y };
+        }
+        continue;
+      }
+
+      for (let dy = -radius; dy <= radius && !chosen; dy += 1) {
+        for (let dx = -radius; dx <= radius && !chosen; dx += 1) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+          const cx = origin.x + dx;
+          const cy = origin.y + dy;
+          if (isCellAvailable(cx, cy)) {
+            chosen = { x: cx, y: cy };
+          }
+        }
+      }
+    }
+
+    const finalPos = chosen || origin;
+    occupiedPositions.add(`${finalPos.x},${finalPos.y}`);
+    pcPositions[c.id] = { x: finalPos.x, y: finalPos.y, rotation: 0 };
+  });
+
+  return { pcPositions, leadCharacterId: leadMember.id };
 };
 
 export const useGameStore = create<GameState>((set, get) => ({
@@ -782,6 +894,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         activeTurnIndex: 0,
         activeConditions: {},
         activeAttack: null,
+        partySpawnPos: undefined,
         victoryXp: 0
       }
     }));
@@ -1152,6 +1265,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     uiState.setTargetingAction(null);
     uiState.setCombatActionCategory(null);
 
+    const activeCharId = useCharacterStore.getState().activeCharacterId;
+    const initialSpawnPos = clampGridCoordinate(representation.partySpawnPos, representation.grid);
+
     set((state) => ({
       combatState: {
         ...state.combatState,
@@ -1159,7 +1275,11 @@ export const useGameStore = create<GameState>((set, get) => ({
         monsters: representation.monsters,
         combatMapBackground: representation.background,
         walls: representation.walls,
-        playerPos: representation.partySpawnPos,
+        playerPos: initialSpawnPos,
+        partySpawnPos: initialSpawnPos,
+        pcPositions: activeCharId
+          ? { [activeCharId]: { x: initialSpawnPos.x, y: initialSpawnPos.y, rotation: 0 } }
+          : {},
         initiativeOrder: [],
         activeTurnIndex: 0,
         activeConditions: {},
@@ -1167,11 +1287,6 @@ export const useGameStore = create<GameState>((set, get) => ({
         victoryXp: 0
       }
     }));
-
-    const activeCharId = useCharacterStore.getState().activeCharacterId;
-    if (activeCharId) {
-      get().setPlayerPos(representation.partySpawnPos.x, representation.partySpawnPos.y, activeCharId);
-    }
 
     if (useUIStore.getState().gameMode === 'combat') {
       if (activeStartCombatPromise) {
@@ -1182,12 +1297,12 @@ export const useGameStore = create<GameState>((set, get) => ({
         !isCompletingCombat &&
         useUIStore.getState().gameMode === 'combat'
       ) {
-        await get().startCombat();
+        await get().startCombat({ partySpawnPos: initialSpawnPos });
       }
     }
   },
 
-  startCombat: async () => {
+  startCombat: async (options) => {
     if (isStartingCombat) return;
     isStartingCombat = true;
     const startGeneration = ++encounterGeneration;
@@ -1208,23 +1323,15 @@ export const useGameStore = create<GameState>((set, get) => ({
           return;
         }
 
-        // Initialize individual PC positions (ensuring no overlaps with pre-existing monsters)
-        const initialPcPositions: Record<string, { x: number; y: number; rotation: number }> = {};
-        activeParty.forEach((c: any, index: number) => {
-          let x = 2 + Math.floor(index / 3);
-          let y = 2 + (index % 3);
-
-          const occupiedPositions = new Set();
-          combatState.monsters.forEach(m => occupiedPositions.add(`${m.x},${m.y}`));
-          Object.values(initialPcPositions).forEach(pos => occupiedPositions.add(`${pos.x},${pos.y}`));
-
-          while (occupiedPositions.has(`${x},${y}`)) {
-            y++;
-            if (y > 6) { y = 2; x++; }
-          }
-
-          initialPcPositions[c.id] = { x, y, rotation: 0 };
-        });
+        // Preserve authored BattleMap partySpawnPos when present; otherwise stage at default { x: 2, y: 2 }.
+        const effectiveSpawnPos = options?.partySpawnPos ?? combatState.partySpawnPos;
+        const { pcPositions: initialPcPositions, leadCharacterId } = resolvePartyStartPositions(
+          activeParty,
+          combatState.monsters,
+          combatState.grid,
+          effectiveSpawnPos,
+          charStore.activeCharacterId
+        );
 
         const partyIds = new Set(activeParty.map((c: any) => String(c.id)));
         const livingInitialMonsters = combatState.monsters.filter(isLivingMonster);
@@ -1327,14 +1434,22 @@ export const useGameStore = create<GameState>((set, get) => ({
         uiState.setIsTargeting(false);
         uiState.setTargetingAction(null);
         uiState.setCombatActionCategory(null);
+        const currentActiveCharId = useCharacterStore.getState().activeCharacterId;
+        const resolvedPlayerCoord =
+          initialPcPositions[currentActiveCharId] ||
+          (leadCharacterId ? initialPcPositions[leadCharacterId] : undefined) ||
+          initialPcPositions[activeParty[0]?.id] ||
+          (effectiveSpawnPos ? clampGridCoordinate(effectiveSpawnPos, combatState.grid) : { x: 2, y: 2 });
+
         set((state) => ({
           combatState: {
             ...state.combatState,
             initiativeOrder: order,
             activeTurnIndex: 0,
             victoryXp: isExistingEncounter ? state.combatState.victoryXp : 0,
+            partySpawnPos: effectiveSpawnPos,
             pcPositions: initialPcPositions,
-            playerPos: initialPcPositions[activeParty[0]?.id] || { x: 2, y: 2 },
+            playerPos: { x: resolvedPlayerCoord.x, y: resolvedPlayerCoord.y },
             monsters: state.combatState.monsters.map(m => m.isAlly ? m : { ...m, awareness: 'combat' as const })
           }
         }));
