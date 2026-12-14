@@ -386,22 +386,7 @@ class AtlasService {
 
   async loadEnemy(index: string, ruleset?: '2014' | '2024'): Promise<any | null> {
     const { fetchMonsterData } = await import('./storageService');
-    const data = await fetchMonsterData(index, ruleset);
-    if (data) return data;
-
-    const slug = index.toLowerCase().replace(/[\s-]/g, '_').replace(/'/g, '');
-    const hyphenSlug = index.toLowerCase().replace(/[\s_]/g, '-').replace(/'/g, '');
-
-    const paths = [
-      `/assets/atlas/enemies/json/${slug}.json`,
-      `/assets/atlas/enemies/json/${hyphenSlug}.json`
-    ];
-
-    for (const p of paths) {
-      const data = await this.fetchAtlasData(p);
-      if (data) return data;
-    }
-    return null;
+    return fetchMonsterData(index, ruleset);
   }
 
   async loadLevelData(className: string, level: number, ruleset?: '2014' | '2024'): Promise<any | null> {

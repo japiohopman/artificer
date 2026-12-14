@@ -5,14 +5,15 @@ import {
   fetchMaterialsList, fetchMaterialData, fetchMaterialCategoryMapping, fetchMaterialCategories,
   fetchEquipmentList, fetchEquipmentData, fetchEquipmentCategoryMapping, fetchEquipmentCategories,
   fetchMagicItemList, fetchMagicItemData,
-  fetchNPCList, fetchNPCData,
+  fetchNPCList, fetchNPCData, getActiveRulesetContext,
   fetchTransportList, fetchTransportData
 } from '../services/storageService';
 
 export type ExplorerTab = 'enemies' | 'materials' | 'equipment' | 'key' | 'books' | 'spells' | 'transport' | 'gods';
 
 interface AtlasState {
-  monstersList: { name: string; index: string; rarity?: string; type?: string; challenge_rating?: string; imageUrl?: string }[];
+  monstersList: { name: string; index: string; rarity?: string; type?: string; challenge_rating?: string; image?: string | null; imageUrl?: string | null; size?: string }[];
+  monstersListRuleset: '2014' | '2024' | null;
   monsterCategories: { name: string; index: string; monsters: any[] }[];
   monsterCategoryMapping: Record<string, string>;
   materialsList: { name: string; index: string }[];
@@ -38,15 +39,18 @@ interface AtlasState {
 
   // Actions
   setSearchQuery: (query: string) => void;
-  loadList: (tab: ExplorerTab) => Promise<void>;
-  loadAllLists: () => Promise<void>;
+  loadList: (tab: ExplorerTab, ruleset?: '2014' | '2024') => Promise<void>;
+  loadAllLists: (ruleset?: '2014' | '2024') => Promise<void>;
   selectItem: (index: string, tab: ExplorerTab) => Promise<void>;
   updateSelectedItem: (item: any) => void;
   loadMissingAssets: () => Promise<void>;
 }
 
+let enemyListRequestId = 0;
+
 export const useAtlasStore = create<AtlasState>((set, get) => ({
   monstersList: [],
+  monstersListRuleset: null,
   monsterCategories: [],
   monsterCategoryMapping: {},
   materialsList: [],
@@ -72,14 +76,16 @@ export const useAtlasStore = create<AtlasState>((set, get) => ({
 
   setSearchQuery: (searchQuery) => set({ searchQuery }),
 
-  loadList: async (tab) => {
+  loadList: async (tab, ruleset) => {
+    const requestId = tab === 'enemies' ? ++enemyListRequestId : null;
+    const activeRuleset = getActiveRulesetContext(ruleset);
     set({ isLoadingList: true });
     try {
       if (tab === 'enemies') {
         const [list, categories, mapping] = await Promise.all([
-          fetchMonsterList(),
-          fetchMonsterCategories(),
-          fetchMonsterCategoryMapping()
+          fetchMonsterList(activeRuleset),
+          fetchMonsterCategories(activeRuleset),
+          fetchMonsterCategoryMapping(activeRuleset)
         ]);
         
         const richList = list.map(item => {
@@ -89,11 +95,14 @@ export const useAtlasStore = create<AtlasState>((set, get) => ({
           return categoryItem ? { ...item, ...categoryItem } : item;
         });
 
-        set({ 
-          monstersList: richList as any, 
-          monsterCategories: categories,
-          monsterCategoryMapping: mapping
-        });
+        if (requestId === enemyListRequestId && getActiveRulesetContext() === activeRuleset) {
+          set({
+            monstersList: richList as any,
+            monstersListRuleset: activeRuleset,
+            monsterCategories: categories,
+            monsterCategoryMapping: mapping
+          });
+        }
       } else if (tab === 'materials') {
         const [list, categories] = await Promise.all([
           fetchMaterialsList(),
@@ -219,11 +228,15 @@ export const useAtlasStore = create<AtlasState>((set, get) => ({
         }
       }
     } finally {
-      set({ isLoadingList: false });
+      if (requestId === null || requestId === enemyListRequestId) {
+        set({ isLoadingList: false });
+      }
     }
   },
 
-  loadAllLists: async () => {
+  loadAllLists: async (ruleset) => {
+    const activeRuleset = getActiveRulesetContext(ruleset);
+    const requestId = ++enemyListRequestId;
     set({ isLoadingList: true });
     try {
       const [
@@ -231,9 +244,9 @@ export const useAtlasStore = create<AtlasState>((set, get) => ({
         fetchedMaterials, fetchedMaterialCategories, fetchedMaterialMapping, 
         fetchedEquipment, fetchedMagicItems, fetchedCategories, fetchedMapping,
       ] = await Promise.all([
-        fetchMonsterList(),
-        fetchMonsterCategories(),
-        fetchMonsterCategoryMapping(),
+        fetchMonsterList(activeRuleset),
+        fetchMonsterCategories(activeRuleset),
+        fetchMonsterCategoryMapping(activeRuleset),
         fetchMaterialsList(),
         fetchMaterialCategories(),
         fetchMaterialCategoryMapping(),
@@ -330,10 +343,14 @@ export const useAtlasStore = create<AtlasState>((set, get) => ({
         return categoryItem ? { ...item, ...categoryItem } : item;
       }).filter(Boolean);
 
-      set({ 
-        monstersList: richMonsters as any, 
-        monsterCategories: monsterCategories,
-        monsterCategoryMapping: monsterMapping,
+      const enemyListIsCurrent = requestId === enemyListRequestId && getActiveRulesetContext() === activeRuleset;
+      set({
+        ...(enemyListIsCurrent ? {
+          monstersList: richMonsters as any,
+          monstersListRuleset: activeRuleset,
+          monsterCategories: monsterCategories,
+          monsterCategoryMapping: monsterMapping,
+        } : {}),
         materialsList: materials as any, 
         materialCategories: enrichedMaterialCategories,
         materialCategoryMapping: materialMapping,
@@ -342,7 +359,9 @@ export const useAtlasStore = create<AtlasState>((set, get) => ({
         equipmentCategoryMapping: mapping,
       });
     } finally {
-      set({ isLoadingList: false });
+      if (requestId === enemyListRequestId) {
+        set({ isLoadingList: false });
+      }
     }
   },
 
