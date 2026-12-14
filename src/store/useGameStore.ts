@@ -191,6 +191,7 @@ interface GameState {
   // Combat Actions
   setPlayerPos: (x: number, y: number, pcId?: string) => void;
   updateMonsterHp: (id: string, hp: number) => void;
+  modifyCombatOnlyAllyHp: (id: string, amount: number, isCrit?: boolean) => number | null;
   addMonsterToCombat: (monster: any, x?: number, y?: number) => Promise<void>;
   spawnMonster: (index: string, x?: number, y?: number) => Promise<void>;
   removeMonsterFromCombat: (id: string) => void;
@@ -320,6 +321,27 @@ const rollCombatMonsterInitiativeEntry = async (
     isPlayer: Boolean(monster.isAlly),
     isAlly: Boolean(monster.isAlly)
   };
+};
+
+export const isValidGridCoordinate = (
+  pos: { x: number; y: number } | null | undefined,
+  grid: TacticalCell[][]
+): pos is { x: number; y: number } => {
+  if (
+    !pos ||
+    !Number.isFinite(pos.x) ||
+    !Number.isFinite(pos.y) ||
+    !Number.isInteger(pos.x) ||
+    !Number.isInteger(pos.y) ||
+    !Array.isArray(grid) ||
+    pos.y < 0 ||
+    pos.y >= grid.length
+  ) {
+    return false;
+  }
+
+  const row = grid[pos.y];
+  return Array.isArray(row) && pos.x >= 0 && pos.x < row.length;
 };
 
 const clampGridCoordinate = (
@@ -613,15 +635,19 @@ export const useGameStore = create<GameState>((set, get) => ({
       rotation = Math.atan2(-dx, dy) * (180 / Math.PI);
     }
 
-    const newPcPositions = {
-      ...(state.combatState.pcPositions || {}),
-      [id]: { x, y, rotation }
-    };
+    const newPcPositions = { ...(state.combatState.pcPositions || {}) };
+    if (alliedCombatant) {
+      delete newPcPositions[id];
+    } else {
+      newPcPositions[id] = { x, y, rotation };
+    }
 
     return {
       combatState: {
         ...state.combatState,
-        playerPos: id === state.activeCharacterId ? { x, y } : state.combatState.playerPos,
+        playerPos: !alliedCombatant && id === state.activeCharacterId
+          ? { x, y }
+          : state.combatState.playerPos,
         pcPositions: newPcPositions,
         monsters: state.combatState.monsters.map(monster =>
           monster.id === id && monster.isAlly ? { ...monster, x, y } : monster
@@ -655,6 +681,40 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
     };
   }),
+
+  modifyCombatOnlyAllyHp: (id, amount, isCrit = false) => {
+    const characterStore = useCharacterStore.getState();
+    const currentCharacter = characterStore.characters.find(character => character.id === id);
+    const currentCombatant = get().combatState.monsters.find(monster => monster.id === id);
+    if (!currentCharacter?.isCombatOnlyAlly || !currentCombatant?.isAlly) return null;
+
+    characterStore.modifyHp(id, amount, isCrit);
+    const updatedAlly = useCharacterStore.getState().characters.find(character => character.id === id);
+    if (!updatedAlly) return null;
+
+    get().updateMonsterHp(id, updatedAlly.hp);
+
+    if (updatedAlly.hp <= 0) {
+      if (currentCharacter.hp > 0) {
+        get().addLog(`${updatedAlly.name} has been defeated!`, 'success');
+        get().notify({
+          title: 'Ally defeated',
+          message: `${updatedAlly.name} is out of the fight.`,
+          type: 'warning'
+        });
+      }
+
+      // A healing effect may revive the ally before this delayed visual cleanup runs.
+      setTimeout(() => {
+        const latestCombatant = get().combatState.monsters.find(monster => monster.id === id);
+        if (latestCombatant?.isAlly && latestCombatant.hp <= 0) {
+          get().removeMonsterFromCombat(id);
+        }
+      }, 1000);
+    }
+
+    return updatedAlly.hp;
+  },
 
   addMonsterToCombat: async (monster, targetX, targetY) => {
     let targetMonsterId = '';
@@ -851,12 +911,16 @@ export const useGameStore = create<GameState>((set, get) => ({
       newActiveIndex = 0;
     }
 
+    const nextPcPositions = { ...(state.combatState.pcPositions || {}) };
+    delete nextPcPositions[id];
+
     set({
       combatState: {
         ...state.combatState,
         monsters: remainingMonsters,
         initiativeOrder: newOrder,
-        activeTurnIndex: newActiveIndex
+        activeTurnIndex: newActiveIndex,
+        pcPositions: nextPcPositions
       }
     });
 
@@ -1302,6 +1366,10 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   loadCombatMap: async (representation) => {
+    if (!isValidGridCoordinate(representation.partySpawnPos, representation.grid)) {
+      throw new Error('Cannot load combat map: party spawn must be a finite integer coordinate inside the grid.');
+    }
+
     turnExecutionVersion += 1;
     const loadGeneration = ++encounterGeneration;
     pendingInitiativeMonsterIds.clear();
@@ -1313,7 +1381,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     cleanupCombatOnlyAllyCharacters();
     const activeCharId = useCharacterStore.getState().activeCharacterId;
-    const initialSpawnPos = clampGridCoordinate(representation.partySpawnPos, representation.grid);
+    const initialSpawnPos = representation.partySpawnPos;
 
     set((state) => ({
       combatState: {
@@ -1856,20 +1924,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       ) || target.id === 'player' || target.id === 'slot1';
 
       if (isCombatOnlyAlly) {
-        modifyHp(target.id, -damageRoll.total, isCrit);
-        const updatedAlly = useCharacterStore.getState().characters.find(c => c.id === target.id);
-        if (updatedAlly) {
-          updateMonsterHp(target.id, updatedAlly.hp);
-          if (updatedAlly.hp <= 0) {
-            addLog(`${target.name} has been defeated!`, 'success');
-            notify({
-              title: 'Ally defeated',
-              message: `${target.name} is out of the fight.`,
-              type: 'warning'
-            });
-            setTimeout(() => removeMonsterFromCombat(target.id), 1000);
-          }
-        }
+        get().modifyCombatOnlyAllyHp(target.id, -damageRoll.total, isCrit);
       } else if (isPC) {
         const targetId = (target.id === 'player') ? activeCharacterId : target.id;
         modifyHp(targetId, -damageRoll.total, isCrit);

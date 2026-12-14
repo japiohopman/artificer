@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { GameIcon } from '../../game_icons';
 import { useUIStore } from '../../store/useUIStore';
-import { useGameStore } from '../../store/useGameStore';
+import { useGameStore, isValidGridCoordinate } from '../../store/useGameStore';
 import { useCharacterStore } from '../../store/useCharacterStore';
 import { useAtlasStore } from '../../store/useAtlasStore';
 import {
@@ -31,6 +31,7 @@ export const CombatTester: React.FC = () => {
   } = useGameStore();
   
   const { characters, restoreSlots, restoreActionEconomy, updateCharacter, setCharacters } = useCharacterStore();
+  const partyCharacters = characters.filter(character => !character.isCombatOnlyAlly);
   const { monstersList, loadAllLists } = useAtlasStore();
   
   const [searchQuery, setSearchQuery] = useState('');
@@ -92,11 +93,10 @@ export const CombatTester: React.FC = () => {
       const { battleMapToCombatGrid } = await import('./BattleMapEditor/persistence/battleMapToCombatGrid');
       const runtimeRep = battleMapToCombatGrid(battleMap);
 
-      if (!runtimeRep.partySpawnPos) {
-        throw new Error(`BattleMap '${battleMap.name || mapId}' contains no valid player spawn token or entry point.`);
-      }
-
       const spawnPos = runtimeRep.partySpawnPos;
+      if (!isValidGridCoordinate(spawnPos, runtimeRep.grid)) {
+        throw new Error(`BattleMap '${battleMap.name || mapId}' contains no valid in-bounds player spawn token or entry point.`);
+      }
 
       // Apply the returned representation through the canonical store encounter loader
       await useGameStore.getState().loadCombatMap({
@@ -193,7 +193,7 @@ export const CombatTester: React.FC = () => {
       const activeRuleset = useGameStore.getState().ruleset || '2014';
       const fullSpell = await fetchSpellData(spell.index || spell.name, activeRuleset) || spell;
       const targetMonster = combatState.monsters.find(m => m.id === selectedSpellTarget || (m as any).index === selectedSpellTarget) || combatState.monsters[0];
-      const activeChar = characters.find(c => c.name !== 'Empty Slot') || characters[0];
+      const activeChar = partyCharacters.find(c => c.name !== 'Empty Slot') || partyCharacters[0];
 
       const { createSpellCombatAction } = await import('../../domain/spells/spellResolver');
       const spellAction = createSpellCombatAction(fullSpell);
@@ -222,9 +222,9 @@ export const CombatTester: React.FC = () => {
     try {
       const activeRuleset = useGameStore.getState().ruleset || '2014';
       const fullSpell = await fetchSpellData(spell.index || spell.name, activeRuleset) || spell;
-      const firstActiveIdx = characters.findIndex(c => c.name !== 'Empty Slot');
+      const firstActiveIdx = partyCharacters.findIndex(c => c.name !== 'Empty Slot');
       if (firstActiveIdx !== -1) {
-        const char = characters[firstActiveIdx];
+        const char = partyCharacters[firstActiveIdx];
         const alreadyKnown = (char.knownSpells || []).some((s: any) => s.index === fullSpell.index);
         if (!alreadyKnown) {
           const updatedChar = {
@@ -232,7 +232,7 @@ export const CombatTester: React.FC = () => {
             knownSpells: [...(char.knownSpells || []), fullSpell],
             preparedSpells: [...(char.preparedSpells || []), fullSpell.index]
           };
-          const newChars = [...characters];
+          const newChars = [...partyCharacters];
           newChars[firstActiveIdx] = updatedChar;
           setCharacters(newChars);
           addLog(`Granted ${fullSpell.name} to ${char.name}`, 'success');
@@ -255,7 +255,7 @@ export const CombatTester: React.FC = () => {
     try {
       const heroData = await fetchRecruitNPCData(recruitIndex);
       if (heroData) {
-        const newCharacters = [...characters];
+        const newCharacters = useCharacterStore.getState().characters.filter(character => !character.isCombatOnlyAlly);
 
         while (newCharacters.length < 6) {
           newCharacters.push({
@@ -312,7 +312,7 @@ export const CombatTester: React.FC = () => {
   };
 
   const handleClearSlot = (slotIndex: number) => {
-    const newCharacters = [...characters];
+    const newCharacters = useCharacterStore.getState().characters.filter(character => !character.isCombatOnlyAlly);
     if (slotIndex < newCharacters.length) {
       newCharacters[slotIndex] = {
         id: `empty-${Date.now()}-${slotIndex}`,
@@ -351,9 +351,13 @@ export const CombatTester: React.FC = () => {
   };
 
   const handleFullRestore = () => {
-    characters.forEach(char => {
+    useCharacterStore.getState().characters.forEach(char => {
       if (char && char.name !== 'Empty Slot') {
-        updateCharacter(char.id, { hp: char.maxHp });
+        if (char.isCombatOnlyAlly) {
+          useGameStore.getState().modifyCombatOnlyAllyHp(char.id, char.maxHp - char.hp);
+        } else {
+          updateCharacter(char.id, { hp: char.maxHp });
+        }
         restoreActionEconomy(char.id, true);
       }
     });
@@ -506,7 +510,7 @@ export const CombatTester: React.FC = () => {
             {/* Party Members (Slots 1-6) */}
             <div className="space-y-2">
               <label className="text-[8px] font-black text-white/20 uppercase tracking-[0.2em]">Active Party Slots</label>
-              {characters.map((char, i) => {
+              {partyCharacters.map((char, i) => {}
                 const isEmpty = char?.name === 'Empty Slot' || !char;
 
                 return (

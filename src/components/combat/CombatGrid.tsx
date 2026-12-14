@@ -885,12 +885,17 @@ const activeTokenCoordinates = draggedMonsterId
                           const path = findPath(originalPos, { x, y }, grid, monsters, { ...pcPositions, player: playerPos }, monster.size || 'Medium', combatState.walls);
                           if (path && path.length > 0) {
                             // Move summon/allied monster
-                            useGameStore.setState(state => ({
-                              combatState: {
-                                ...state.combatState,
-                                monsters: state.combatState.monsters.map(m => m.id === monster.id ? { ...m, x, y } : m)
-                              }
-                            }));
+                            useGameStore.setState(state => {
+                              const pcPositions = { ...(state.combatState.pcPositions || {}) };
+                              delete pcPositions[monster.id];
+                              return {
+                                combatState: {
+                                  ...state.combatState,
+                                  pcPositions,
+                                  monsters: state.combatState.monsters.map(m => m.id === monster.id ? { ...m, x, y } : m)
+                                }
+                              };
+                            });
                             soundService.playEffect('TOKEN_MOVE');
                             addLog(`Ally ${monster.name} moved to (${x}, ${y})`, 'info');
                           }

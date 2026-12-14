@@ -896,7 +896,12 @@ characters: state.characters.map(char =>
   updateCharacter: (id, updates) => set((state) => ({
     characters: state.characters.map(c => c.id === id ? { ...c, ...updates } : c)
   })),
-  setCharacters: (chars) => set({ characters: chars.slice(0, 6) }),
+  setCharacters: (chars) => set((state) => ({
+    characters: [
+      ...chars.filter(character => !character.isCombatOnlyAlly).slice(0, 6),
+      ...state.characters.filter(character => character.isCombatOnlyAlly)
+    ]
+  })),
   setMainCharacterSlots: (slots) => set({ mainCharacterSlots: slots }),
   
   loadCharacters: async () => {

@@ -6,7 +6,7 @@ import { LayerPanel } from './components/LayerPanel';
 import { InspectorPanel } from './components/InspectorPanel';
 import { useEditorStore } from './state/editorStore';
 import { battleMapToCombatGrid } from './persistence/battleMapToCombatGrid';
-import { useGameStore } from '../../../store/useGameStore';
+import { useGameStore, isValidGridCoordinate } from '../../../store/useGameStore';
 import { useUIStore } from '../../../store/useUIStore';
 
 export const BattleMapEditor: React.FC = () => {
@@ -16,8 +16,9 @@ export const BattleMapEditor: React.FC = () => {
   const handleBakeToRuntime = async () => {
     const runtimeRep = battleMapToCombatGrid(map);
 
-    if (!runtimeRep.partySpawnPos) {
-      alert(`Cannot deploy BattleMap [${map.name}]: add a player spawn token or entrance point first.`);
+    const spawnPos = runtimeRep.partySpawnPos;
+    if (!isValidGridCoordinate(spawnPos, runtimeRep.grid)) {
+      alert(`Cannot deploy BattleMap [${map.name}]: add a valid player spawn token or entrance point inside the map bounds.`);
       return;
     }
 
@@ -27,7 +28,7 @@ export const BattleMapEditor: React.FC = () => {
         monsters: runtimeRep.monsters,
         background: runtimeRep.background,
         walls: runtimeRep.walls,
-        partySpawnPos: runtimeRep.partySpawnPos
+        partySpawnPos: spawnPos
       });
 
       // The HUD starts initiative when game mode becomes combat and the map loader

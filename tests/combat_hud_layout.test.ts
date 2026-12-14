@@ -83,13 +83,34 @@ describe('Combat HUD layout contract (#420)', () => {
     expect(panel).toContain('getEquippedWeapons(activeChar)');
   });
 
+  it('keeps combat-only ally HP synchronized across spell effects and full restore', () => {
+    const spellResolver = readSource('src/domain/spells/spellResolver.ts');
+    const combatTester = readSource('src/components/devkit/CombatTester.tsx');
+    const gameStore = readSource('src/store/useGameStore.ts');
+
+    expect(spellResolver.split('applyCharacterHpChange(targetId,').length - 1).toBe(4);
+    expect(spellResolver.split('charStore.modifyHp(targetId,').length - 1).toBe(1);
+    expect(gameStore).toContain('modifyCombatOnlyAllyHp');
+    expect(combatTester).toContain('modifyCombatOnlyAllyHp(char.id, char.maxHp - char.hp)');
+  });
+
+  it('keeps encounter-only allies outside party-slot editing and the six-slot truncation', () => {
+    const combatTester = readSource('src/components/devkit/CombatTester.tsx');
+    const characterStore = readSource('src/store/useCharacterStore.ts');
+
+    expect(combatTester).toContain('const partyCharacters = characters.filter(character => !character.isCombatOnlyAlly)');
+    expect(combatTester).toContain('{partyCharacters.map((char, i) =>');
+    expect(characterStore).toContain('...state.characters.filter(character => character.isCombatOnlyAlly)');
+  });
+
   it('deploys BattleMaps through the canonical combat map loader', () => {
     const source = readSource('src/components/devkit/BattleMapEditor/BattleMapEditor.tsx');
 
     expect(source).toContain('await useGameStore.getState().loadCombatMap({');
     expect(source).toContain('walls: runtimeRep.walls');
     expect(source).toContain('partySpawnPos: runtimeRep.partySpawnPos');
-    expect(source).toContain('if (!runtimeRep.partySpawnPos)');
+    expect(source).toContain('isValidGridCoordinate(spawnPos, runtimeRep.grid)');
+    expect(source).toContain('partySpawnPos: spawnPos');
     expect(source).not.toContain('useGameStore.setState(');
   });
 
