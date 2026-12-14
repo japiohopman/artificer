@@ -107,6 +107,11 @@ export const CombatGrid: React.FC = () => {
 
   // Coordinates of the currently active turn token (either player or summon/ally)
   const activeTokenPos = useMemo(() => {
+    if (activeTurnActor?.isAlly) {
+      const alliedMonster = monsters.find(m => m.id === activeTurnActor.id && m.isAlly);
+      if (alliedMonster) return { x: alliedMonster.x, y: alliedMonster.y };
+    }
+
     if (activeTurnActor) {
       if (!activeTurnActor.isPlayer) {
         const monster = monsters.find(m => m.id === activeTurnActor.id);
@@ -155,7 +160,9 @@ export const CombatGrid: React.FC = () => {
   // Memoize visible cells (updates only when positions are committed, preventing drag lag)
   const visibleCells = useMemo(() => {
     const visible = new Set<string>();
-    const activeParty = characters.filter((c: any) => c && c.name !== 'Empty Slot');
+    const activeParty = characters.filter((c: any) =>
+      c && c.name !== 'Empty Slot' && !c.isCombatOnlyAlly
+    );
 
     if (activeParty.length > 0) {
       activeParty.forEach(char => {
@@ -177,8 +184,20 @@ export const CombatGrid: React.FC = () => {
         }
       }
     }
+
+    // Allied encounter tokens contribute vision from their live token coordinates.
+    monsters.filter(monster => monster.isAlly && monster.hp > 0).forEach(monster => {
+      for (let y = 0; y < gridHeight; y++) {
+        for (let x = 0; x < gridWidth; x++) {
+          if (checkLoS(monster, { x, y }, grid, combatState.walls)) {
+            visible.add(`${x},${y}`);
+          }
+        }
+      }
+    });
+
     return visible;
-  }, [playerPos, pcPositions, grid, gridHeight, gridWidth, characters, combatState.walls]);
+  }, [playerPos, pcPositions, grid, gridHeight, gridWidth, characters, monsters, combatState.walls]);
 
   // Memoize valid target cells
   const validTargetCells = useMemo(() => {
@@ -426,7 +445,9 @@ export const CombatGrid: React.FC = () => {
     if (x < 0 || x >= gridWidth || y < 0 || y >= gridHeight) return;
 
     const cell = grid[y][x];
-    const activePcPos = pcPositions?.[activeCharacterId] || playerPos;
+    const activePcPos = gameMode === 'combat'
+      ? activeTokenPos
+      : (pcPositions?.[activeCharacterId] || playerPos);
 
     // Interaction check for doors: either legacy cell-type door OR canonical edge boundary door
     const boundaryDoor = (combatState.walls || []).find(w =>
@@ -710,7 +731,7 @@ const activeTokenCoordinates = draggedMonsterId
              )}
 
              {/* Player Character Tokens */}
-             {characters.filter(char => char && char.name !== 'Empty Slot').map((char) => {
+             {characters.filter(char => char && char.name !== 'Empty Slot' && !char.isCombatOnlyAlly).map((char) => {
                const pos = pcPositions?.[char.id] || playerPos;
                const rot = (pcPositions?.[char.id] as any)?.rotation || 0;
                const isPcActive = activeTurnActor?.id === char.id;
@@ -864,12 +885,17 @@ const activeTokenCoordinates = draggedMonsterId
                           const path = findPath(originalPos, { x, y }, grid, monsters, { ...pcPositions, player: playerPos }, monster.size || 'Medium', combatState.walls);
                           if (path && path.length > 0) {
                             // Move summon/allied monster
-                            useGameStore.setState(state => ({
-                              combatState: {
-                                ...state.combatState,
-                                monsters: state.combatState.monsters.map(m => m.id === monster.id ? { ...m, x, y } : m)
-                              }
-                            }));
+                            useGameStore.setState(state => {
+                              const pcPositions = { ...(state.combatState.pcPositions || {}) };
+                              delete pcPositions[monster.id];
+                              return {
+                                combatState: {
+                                  ...state.combatState,
+                                  pcPositions,
+                                  monsters: state.combatState.monsters.map(m => m.id === monster.id ? { ...m, x, y } : m)
+                                }
+                              };
+                            });
                             soundService.playEffect('TOKEN_MOVE');
                             addLog(`Ally ${monster.name} moved to (${x}, ${y})`, 'info');
                           }
@@ -892,7 +918,9 @@ const activeTokenCoordinates = draggedMonsterId
                           }
                         }
 
-                        const activePcPos = pcPositions?.[activeCharacterId] || playerPos;
+                        const activePcPos = gameMode === 'combat'
+                          ? activeTokenPos
+                          : (pcPositions?.[activeCharacterId] || playerPos);
                         const mFootprint = monster.size === 'Large' ? 2 : 1;
                         let dist = Infinity;
                         for (let fy = 0; fy < mFootprint; fy++) {

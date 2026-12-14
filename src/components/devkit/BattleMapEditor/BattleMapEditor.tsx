@@ -6,30 +6,41 @@ import { LayerPanel } from './components/LayerPanel';
 import { InspectorPanel } from './components/InspectorPanel';
 import { useEditorStore } from './state/editorStore';
 import { battleMapToCombatGrid } from './persistence/battleMapToCombatGrid';
-import { useGameStore } from '../../../store/useGameStore';
+import { useGameStore, isValidGridCoordinate } from '../../../store/useGameStore';
 import { useUIStore } from '../../../store/useUIStore';
 
 export const BattleMapEditor: React.FC = () => {
   const { map } = useEditorStore();
   const setGameMode = useUIStore((state) => state.setGameMode);
 
-  const handleBakeToRuntime = () => {
+  const handleBakeToRuntime = async () => {
     const runtimeRep = battleMapToCombatGrid(map);
-    
-    // Dynamically patch run-time game store state with compiled battlemap data!
-    useGameStore.setState((state) => ({
-      combatState: {
-        ...state.combatState,
+
+    const spawnPos = runtimeRep.partySpawnPos;
+    if (!isValidGridCoordinate(spawnPos, runtimeRep.grid)) {
+      alert(`Cannot deploy BattleMap [${map.name}]: add a valid player spawn token or entrance point inside the map bounds.`);
+      return;
+    }
+
+    try {
+      await useGameStore.getState().loadCombatMap({
         grid: runtimeRep.grid,
         monsters: runtimeRep.monsters,
-        combatMapBackground: runtimeRep.background,
-        walls: map.walls // Pass boundary walls for exact LoS/Pathfinding!
-      }
-    }));
+        background: runtimeRep.background,
+        walls: runtimeRep.walls,
+        partySpawnPos: spawnPos
+      });
 
-    // Seamlessly transition DM straight into the combat tester grid!
-    setGameMode('combat');
-    alert(`Successfully compiled BattleMap [${map.name}] to standard CombatGrid run-time and transitioned scene to Tactical Combat mode!`);
+      // The HUD starts initiative when game mode becomes combat and the map loader
+      // deliberately leaves initiative empty when deploying from exploration.
+      if (useUIStore.getState().gameMode !== 'combat') {
+        setGameMode('combat');
+      }
+      alert(`Successfully deployed BattleMap [${map.name}] to tactical combat.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      alert(`Failed to deploy BattleMap [${map.name}]: ${message}`);
+    }
   };
 
   return (

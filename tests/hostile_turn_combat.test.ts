@@ -6,7 +6,7 @@ import { checkLoS, findPath, isMoveBlockedByWalls, getDistance } from '../src/co
 import { fetchEquipmentData } from '../src/services/storageService';
 import { battleMapToCombatGrid } from '../src/components/devkit/BattleMapEditor/persistence/battleMapToCombatGrid';
 import { atlasService } from '../src/services/atlasService';
-import { useGameStore } from '../src/store/useGameStore';
+import { useGameStore, isValidGridCoordinate } from '../src/store/useGameStore';
 import { useCharacterStore } from '../src/store/useCharacterStore';
 import { useUIStore } from '../src/store/useUIStore';
 import { useWorldStore } from '../src/store/useWorldStore';
@@ -1240,6 +1240,221 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
       useUIStore.setState({ gameMode: originalGameMode });
     });
 
+    it('keeps encounter-only allies when the six-slot party roster is replaced', () => {
+      const party = Array.from({ length: 6 }, (_, index) =>
+        makeHero(`party-${index + 1}`, `Party ${index + 1}`)
+      );
+      const ally = {
+        ...makeHero('combat-only-roster-ally', 'Roster Ally'),
+        isNpc: true,
+        isCombatOnlyAlly: true
+      };
+      useCharacterStore.setState({ characters: [...party, ally] });
+
+      useCharacterStore.getState().setCharacters(
+        party.map((character, index) => ({ ...character, name: `Updated ${index + 1}` }))
+      );
+
+      const characters = useCharacterStore.getState().characters;
+      expect(characters.filter(character => !character.isCombatOnlyAlly)).toHaveLength(6);
+      expect(characters.find(character => character.id === ally.id)).toBeDefined();
+      expect(characters.find(character => character.id === ally.id)?.isCombatOnlyAlly).toBe(true);
+    });
+
+    it('keeps combat-only ally Character HP, token HP, and defeat cleanup synchronized', async () => {
+      const allyId = 'combat-only-spell-heal-target';
+      const ally = {
+        ...makeHero(allyId, 'Spell Target'),
+        hp: 8,
+        maxHp: 25,
+        isNpc: true,
+        isRecruitable: true,
+        isCombatOnlyAlly: true
+      };
+      useCharacterStore.setState({
+        activeCharacterId: 'char-hero',
+        characters: [makeHero(), ally]
+      });
+      useGameStore.setState(state => ({
+        combatState: {
+          ...state.combatState,
+          grid: createGrid(),
+          monsters: [{
+            id: allyId,
+            name: ally.name,
+            type: 'npc',
+            isAlly: true,
+            hp: 8,
+            maxHp: 25,
+            x: 4,
+            y: 4,
+            size: 'Medium'
+          }],
+          initiativeOrder: [],
+          activeTurnIndex: 0
+        }
+      }));
+
+      expect(useGameStore.getState().modifyCombatOnlyAllyHp(allyId, 5)).toBe(13);
+      expect(useCharacterStore.getState().characters.find(character => character.id === allyId)?.hp).toBe(13);
+      expect(useGameStore.getState().combatState.monsters.find(monster => monster.id === allyId)?.hp).toBe(13);
+
+      expect(useGameStore.getState().modifyCombatOnlyAllyHp(allyId, -20)).toBe(0);
+      expect(useCharacterStore.getState().characters.find(character => character.id === allyId)?.hp).toBe(0);
+      expect(useGameStore.getState().combatState.monsters.find(monster => monster.id === allyId)?.hp).toBe(0);
+
+      await new Promise(resolve => setTimeout(resolve, 1050));
+      expect(useGameStore.getState().combatState.monsters.some(monster => monster.id === allyId)).toBe(false);
+      expect(useCharacterStore.getState().characters.some(character => character.id === allyId)).toBe(false);
+      expect(useCharacterStore.getState().characters.some(character => character.id === 'char-hero')).toBe(true);
+    });
+
+    it('keeps allied occupancy token-only across movement and token removal', () => {
+      const allyId = 'combat-only-position-ally';
+      const ally = {
+        ...makeHero(allyId, 'Position Ally'),
+        isNpc: true,
+        isCombatOnlyAlly: true
+      };
+      useCharacterStore.setState({ activeCharacterId: 'char-hero', characters: [makeHero(), ally] });
+      useGameStore.setState(state => ({
+        combatState: {
+          ...state.combatState,
+          pcPositions: {
+            'char-hero': { x: 2, y: 2, rotation: 0 },
+            [allyId]: { x: 8, y: 2, rotation: 0 }
+          },
+          monsters: [{
+            id: allyId,
+            name: ally.name,
+            type: 'npc',
+            isAlly: true,
+            hp: 25,
+            maxHp: 25,
+            x: 8,
+            y: 2
+          }],
+          initiativeOrder: []
+        }
+      }));
+
+      useGameStore.getState().setPlayerPos(7, 2, allyId);
+      expect(useGameStore.getState().combatState.monsters.find(monster => monster.id === allyId)).toMatchObject({ x: 7, y: 2 });
+      expect(useGameStore.getState().combatState.pcPositions).not.toHaveProperty(allyId);
+
+      useGameStore.getState().removeMonsterFromCombat(allyId);
+      expect(useGameStore.getState().combatState.pcPositions).not.toHaveProperty(allyId);
+      expect(useCharacterStore.getState().characters.some(character => character.id === allyId)).toBe(false);
+    });
+
+    it('validates authored map spawn coordinates and resolves entrance portals inside the converted grid', async () => {
+      const map = {
+        version: 2,
+        id: 'entrance-spawn-test',
+        name: 'Entrance Spawn Test',
+        metadata: { createdAt: '2026-12-14T00:00:00.000Z', updatedAt: '2026-12-14T00:00:00.000Z' },
+        dimensions: { width: 8, height: 6 },
+        grid: { type: 'square', cellSize: 40, unit: 'ft', scale: 5, visible: true, snap: true },
+        background: { type: 'color', value: '#000000', opacity: 1 },
+        terrain: [],
+        edges: [],
+        walls: [],
+        objects: [],
+        tokens: [],
+        labels: [],
+        markers: [],
+        portals: [{ id: 'entry', type: 'entrance', name: 'Entrance', x: 6, y: 4 }]
+      } as any;
+      const representation = battleMapToCombatGrid(map);
+
+      expect(representation.partySpawnPos).toEqual({ x: 6, y: 4 });
+      expect(isValidGridCoordinate(representation.partySpawnPos, representation.grid)).toBe(true);
+      expect(isValidGridCoordinate({ x: 8, y: 4 }, representation.grid)).toBe(false);
+      expect(isValidGridCoordinate({ x: 6, y: 6 }, representation.grid)).toBe(false);
+      expect(isValidGridCoordinate({ x: 6.5, y: 4 }, representation.grid)).toBe(false);
+      expect(isValidGridCoordinate({ x: Number.NaN, y: 4 }, representation.grid)).toBe(false);
+
+      const invalidPlayerSpawn = battleMapToCombatGrid({
+        ...map,
+        tokens: [{ id: 'player-outside', type: 'player', name: 'Player', x: 9, y: 4, size: 'Medium' }]
+      } as any);
+      expect(isValidGridCoordinate(invalidPlayerSpawn.partySpawnPos, invalidPlayerSpawn.grid)).toBe(false);
+
+      const previousCombatState = useGameStore.getState().combatState;
+      await expect(useGameStore.getState().loadCombatMap({
+        grid: representation.grid,
+        monsters: [],
+        background: representation.background,
+        walls: representation.walls,
+        partySpawnPos: { x: 8, y: 4 }
+      })).rejects.toThrow('party spawn must be a finite integer coordinate inside the grid');
+      expect(useGameStore.getState().combatState).toBe(previousCombatState);
+    });
+
+    it('map replacement invalidates a hostile turn suspended in equipment lookup', async () => {
+      useUIStore.setState({ gameMode: 'combat' });
+      installDeterministicInitiativeRoller({ Phelaia: 12 });
+      let oldMapAttackResolved = false;
+      let releaseLookup!: () => void;
+      let signalLookupStarted!: () => void;
+      const lookupStarted = new Promise<void>(resolve => { signalLookupStarted = resolve; });
+      const lookupGate = new Promise<void>(resolve => { releaseLookup = resolve; });
+      const lookup = async () => {
+        signalLookupStarted();
+        await lookupGate;
+        return { weapon_range: 'Melee', properties: [], range: { normal: 5 } };
+      };
+
+      useGameStore.setState({
+        resolveCombatAction: async () => {
+          oldMapAttackResolved = true;
+          return true;
+        },
+        combatState: {
+          ...useGameStore.getState().combatState,
+          grid: createGrid(),
+          walls: [],
+          monsters: [{
+            ...goblinData,
+            id: 'goblin-old-map',
+            name: 'Old Map Goblin',
+            type: 'enemy',
+            hp: 7,
+            maxHp: 7,
+            x: 2,
+            y: 3,
+            speed: 6,
+            awareness: 'combat'
+          }],
+          initiativeOrder: [
+            { id: 'goblin-old-map', name: 'Old Map Goblin', value: 15, isPlayer: false, isAlly: false },
+            { id: 'char-hero', name: 'Phelaia', value: 10, isPlayer: true, isAlly: false }
+          ],
+          activeTurnIndex: 0
+        }
+      });
+
+      await useGameStore.getState().executeMonsterTurn('goblin-old-map', lookup);
+      await lookupStarted;
+
+      await useGameStore.getState().loadCombatMap({
+        grid: createGrid(),
+        monsters: [],
+        background: null,
+        walls: [],
+        partySpawnPos: { x: 5, y: 5 }
+      });
+      expect(useGameStore.getState().combatState.monsters).toEqual([]);
+      expect(useGameStore.getState().combatState.initiativeOrder.map(entry => entry.id)).toEqual(['char-hero']);
+
+      releaseLookup();
+      await new Promise(resolve => setTimeout(resolve, 50));
+
+      expect(oldMapAttackResolved).toBe(false);
+      expect(useGameStore.getState().combatState.monsters).toEqual([]);
+      expect(useGameStore.getState().combatState.initiativeOrder.map(entry => entry.id)).toEqual(['char-hero']);
+    });
+
     it('keeps pre-combat additions in monsters until startCombat rolls canonical initiative', async () => {
       const recorded: Array<{ actorName?: string; notation: string; sourceSystem?: string }> = [];
       installDeterministicInitiativeRoller({ Phelaia: 12, 'Pre Goblin': 16 }, recorded);
@@ -1417,7 +1632,7 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
       expect(useGameStore.getState().combatState.initiativeOrder[1].name).toBe('Faster Late Goblin');
     });
 
-    it('preserves ally classification mid-combat and never dispatches hostile AI for allies', async () => {
+    it('gives a recruited encounter ally a Character-backed playable turn and cleans it up safely', async () => {
       installDeterministicInitiativeRoller({ Phelaia: 15, 'Ally Ranger': 12 });
       let aiAttackDispatched = false;
       useGameStore.setState({
@@ -1427,25 +1642,238 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
       });
 
       await useGameStore.getState().startCombat();
+      const allyId = 'combat-only-ally-ranger';
+      const actionEconomy = {
+        actions: { current: 1, max: 1 },
+        bonusActions: { current: 1, max: 1 },
+        reactions: { current: 1, max: 1 },
+        movement: { current: 30, max: 30 },
+        objectInteractions: { current: 1, max: 1 }
+      };
+      const allyCharacter = {
+        ...makeHero(allyId, 'Ally Ranger', 14),
+        isNpc: true,
+        isRecruitable: true,
+        isCombatOnlyAlly: true,
+        ruleset: '2014',
+        actionEconomy,
+        knownSpells: [],
+        preparedSpells: [],
+        spellSlots: {},
+        inventory: {},
+        backpack: []
+      };
+      useCharacterStore.getState().addCharacter(allyCharacter);
+
       await useGameStore.getState().addMonsterToCombat({
-        name: 'Ally Ranger',
+        ...allyCharacter,
+        type: 'npc',
         isAlly: true,
         hp: 18,
-        dexterity: 14,
-        actions: goblinData.actions
+        maxHp: 18
       }, 3, 2);
 
       const state = useGameStore.getState().combatState;
-      const allyEntry = state.initiativeOrder.find(e => e.name === 'Ally Ranger');
+      const allyEntry = state.initiativeOrder.find(e => e.id === allyId);
       expect(allyEntry).toBeDefined();
       expect(allyEntry?.isPlayer).toBe(true);
       expect(allyEntry?.isAlly).toBe(true);
+      expect(state.monsters.filter(monster => monster.id === allyId)).toHaveLength(1);
+      expect(state.initiativeOrder.filter(entry => entry.id === allyId)).toHaveLength(1);
+
+      // Rerolling initiative must not enrol the encounter-only Character as a second PC.
+      await useGameStore.getState().startCombat();
+      const rerolledOrder = useGameStore.getState().combatState.initiativeOrder;
+      expect(rerolledOrder.filter(entry => entry.id === allyId)).toHaveLength(1);
+
+      const allyTurnIndex = rerolledOrder.findIndex(entry => entry.id === allyId);
+      useGameStore.getState().startTurnForIndex(allyTurnIndex);
+      await new Promise(r => setTimeout(r, 20));
+
+      const activeAlly = useCharacterStore.getState().characters.find(character => character.id === allyId);
+      expect(useCharacterStore.getState().activeCharacterId).toBe(allyId);
+      expect(activeAlly).toBeDefined();
+      expect(activeAlly?.isCombatOnlyAlly).toBe(true);
+      expect(activeAlly?.actionEconomy.actions.current).toBe(1);
+
+      useCharacterStore.getState().consumeAction(allyId, 'actions');
+      expect(
+        useCharacterStore.getState().characters.find(character => character.id === allyId)?.actionEconomy.actions.current
+      ).toBe(0);
 
       useGameStore.getState().nextTurn();
-      expect(useGameStore.getState().combatState.activeTurnIndex).toBe(1);
-      await new Promise(r => setTimeout(r, 750));
-
+      expect(useGameStore.getState().combatState.activeTurnIndex).toBe((allyTurnIndex + 1) % rerolledOrder.length);
       expect(aiAttackDispatched).toBe(false);
+
+      await useGameStore.getState().completeCombat(false);
+      const remainingCharacters = useCharacterStore.getState().characters;
+      expect(remainingCharacters.some(character => character.id === allyId)).toBe(false);
+      expect(remainingCharacters.some(character => character.id === 'char-hero')).toBe(true);
+    });
+
+    it('targets a recruited ally at its actual monster-token coordinates', async () => {
+      const allyId = 'combat-only-ally-target';
+      const allyCharacter = {
+        ...makeHero(allyId, 'Ally Ranger', 14),
+        isNpc: true,
+        isRecruitable: true,
+        isCombatOnlyAlly: true,
+        actionEconomy: {
+          actions: { current: 1, max: 1 },
+          bonusActions: { current: 1, max: 1 },
+          reactions: { current: 1, max: 1 },
+          movement: { current: 30, max: 30 },
+          objectInteractions: { current: 1, max: 1 }
+        }
+      };
+      useCharacterStore.setState({
+        activeCharacterId: 'char-hero',
+        characters: [makeHero(), allyCharacter]
+      });
+      useUIStore.setState({ gameMode: 'combat' });
+
+      const hostileId = 'goblin-targets-ally';
+      const allyToken = {
+        id: allyId,
+        name: allyCharacter.name,
+        type: 'npc',
+        isAlly: true,
+        hp: 18,
+        maxHp: 18,
+        x: 4,
+        y: 5,
+        size: 'Medium',
+        speed: 6,
+        awareness: 'combat',
+        actions: [{ name: 'club', damage: [{ damage_dice: '1d4', damage_type: { name: 'bludgeoning' } }] }]
+      };
+      let resolvedTargetId: string | null = null;
+      useGameStore.setState(state => ({
+        resolveCombatAction: async (_actor, target) => {
+          resolvedTargetId = target.id;
+          return true;
+        },
+        combatState: {
+          ...state.combatState,
+          grid: createGrid(),
+          walls: [],
+          playerPos: { x: 0, y: 0 },
+          pcPositions: {
+            'char-hero': { x: 0, y: 0, rotation: 0 },
+            [allyId]: { x: 0, y: 0, rotation: 0 }
+          },
+          monsters: [
+            {
+              id: hostileId,
+              name: 'Goblin',
+              type: 'enemy',
+              hp: 7,
+              maxHp: 7,
+              x: 4,
+              y: 4,
+              size: 'Small',
+              speed: 6,
+              awareness: 'combat',
+              actions: [{ name: 'club', damage: [{ damage_dice: '1d4', damage_type: { name: 'bludgeoning' } }] }]
+            },
+            allyToken
+          ],
+          initiativeOrder: [
+            { id: hostileId, name: 'Goblin', value: 15, isPlayer: false, isAlly: false },
+            { id: 'char-hero', name: 'Phelaia', value: 10, isPlayer: true, isAlly: false },
+            { id: allyId, name: 'Ally Ranger', value: 8, isPlayer: true, isAlly: true }
+          ],
+          activeTurnIndex: 0
+        }
+      }));
+
+      const equipmentLookup = async () => ({
+        weapon_range: 'Melee',
+        range: { normal: 5 },
+        properties: []
+      });
+      await useGameStore.getState().executeMonsterTurn(hostileId, equipmentLookup);
+      await new Promise(resolve => setTimeout(resolve, 750));
+
+      expect(resolvedTargetId).toBe(allyId);
+    });
+
+    it('cleans encounter-only ally records on token removal and map replacement without removing persistent recruits', async () => {
+      const persistentRecruitData = JSON.parse(readFileSync(
+        join(process.cwd(), 'public/assets/atlas/characters/recruit_npc/kfzBL0q1Y7LgGs2x.json'),
+        'utf-8'
+      ));
+      const persistentRecruit = {
+        ...persistentRecruitData,
+        id: 'persistent-recruit',
+        isNpc: true,
+        isRecruitable: true
+      };
+      installDeterministicInitiativeRoller({
+        Phelaia: 20,
+        [persistentRecruit.name]: 10
+      });
+      const removedAllyId = 'combat-only-removed-ally';
+      const removedAlly = {
+        ...makeHero(removedAllyId, 'Temporary Ally', 14),
+        isNpc: true,
+        isRecruitable: true,
+        isCombatOnlyAlly: true
+      };
+      useCharacterStore.setState({
+        activeCharacterId: removedAllyId,
+        characters: [makeHero(), persistentRecruit, removedAlly]
+      });
+      useUIStore.setState({ gameMode: 'combat' });
+      useGameStore.setState(state => ({
+        combatState: {
+          ...state.combatState,
+          monsters: [{
+            id: removedAllyId,
+            name: removedAlly.name,
+            type: 'npc',
+            isAlly: true,
+            hp: 18,
+            maxHp: 18,
+            x: 3,
+            y: 2,
+            size: 'Medium'
+          }],
+          initiativeOrder: [
+            { id: 'char-hero', name: 'Phelaia', value: 15, isPlayer: true, isAlly: false },
+            { id: removedAllyId, name: 'Temporary Ally', value: 12, isPlayer: true, isAlly: true }
+          ],
+          activeTurnIndex: 1
+        }
+      }));
+
+      useGameStore.getState().removeMonsterFromCombat(removedAllyId);
+      expect(useCharacterStore.getState().characters.some(character => character.id === removedAllyId)).toBe(false);
+      expect(useCharacterStore.getState().characters.some(character => character.id === 'persistent-recruit')).toBe(true);
+      expect(useCharacterStore.getState().activeCharacterId).toBe('char-hero');
+
+      const replacementAllyId = 'combat-only-map-replacement-ally';
+      useCharacterStore.getState().addCharacter({
+        ...makeHero(replacementAllyId, 'Map Replacement Ally', 14),
+        isNpc: true,
+        isRecruitable: true,
+        isCombatOnlyAlly: true
+      });
+      useCharacterStore.getState().setActiveCharacter(replacementAllyId);
+
+      await useGameStore.getState().loadCombatMap({
+        grid: createGrid(),
+        monsters: [],
+        background: null,
+        walls: [],
+        partySpawnPos: { x: 6, y: 6 }
+      });
+
+      const remainingCharacters = useCharacterStore.getState().characters;
+      expect(remainingCharacters.some(character => character.id === replacementAllyId)).toBe(false);
+      expect(remainingCharacters.some(character => character.id === 'persistent-recruit')).toBe(true);
+      expect(remainingCharacters.some(character => character.id === 'char-hero')).toBe(true);
+      expect(useGameStore.getState().combatState.initiativeOrder.some(entry => entry.id === 'persistent-recruit')).toBe(true);
     });
 
     it('prevents duplicate initiative entries across re-adds, concurrent spawns, dead actors, and in-flight startCombat', async () => {

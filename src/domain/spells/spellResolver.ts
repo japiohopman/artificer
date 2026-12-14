@@ -133,6 +133,15 @@ export async function resolveSpellAction(
   const gameStore = useGameStore.getState();
   const charStore = useCharacterStore.getState();
 
+  const applyCharacterHpChange = (targetId: string, amount: number) => {
+    const targetCharacter = charStore.characters.find(character => character.id === targetId);
+    if (targetCharacter?.isCombatOnlyAlly) {
+      gameStore.modifyCombatOnlyAllyHp(targetId, amount);
+      return;
+    }
+    charStore.modifyHp(targetId, amount);
+  };
+
   const spellData = spellAction.data;
   const levelToUse = castLevel !== undefined ? castLevel : (spellData.level || 0);
   const actorName = actor?.name || 'Caster';
@@ -278,7 +287,7 @@ export async function resolveSpellAction(
       const isTargetPC = charStore.characters.some(c => c.id === target.id) || target.id === 'player';
       if (isTargetPC) {
         const targetId = target.id === 'player' ? gameStore.activeCharacterId : target.id;
-        charStore.modifyHp(targetId, totalHeal);
+        applyCharacterHpChange(targetId, totalHeal);
       } else {
         const newHp = Math.min((target.maxHp || target.hp + totalHeal), target.hp + totalHeal);
         gameStore.updateMonsterHp(target.id, newHp);
@@ -363,7 +372,7 @@ export async function resolveSpellAction(
         const isTargetPC = charStore.characters.some(c => c.id === target.id) || target.id === 'player';
         if (isTargetPC) {
           const targetId = target.id === 'player' ? gameStore.activeCharacterId : target.id;
-          charStore.modifyHp(targetId, -damageTotal);
+          applyCharacterHpChange(targetId, -damageTotal);
         } else {
           const currentHp = target.hp !== undefined ? target.hp : target.hit_points;
           const newHp = Math.max(0, currentHp - damageTotal);
@@ -461,7 +470,7 @@ export async function resolveSpellAction(
         const isTargetPC = charStore.characters.some(c => c.id === target.id) || target.id === 'player';
         if (isTargetPC) {
           const targetId = target.id === 'player' ? gameStore.activeCharacterId : target.id;
-          charStore.modifyHp(targetId, -finalDamage);
+          applyCharacterHpChange(targetId, -finalDamage);
         } else {
           const currentHp = target.hp !== undefined ? target.hp : target.hit_points;
           const newHp = Math.max(0, currentHp - finalDamage);
@@ -522,7 +531,7 @@ export async function resolveSpellAction(
       const isTargetPC = charStore.characters.some(c => c.id === target.id) || target.id === 'player';
       if (isTargetPC) {
         const targetId = target.id === 'player' ? gameStore.activeCharacterId : target.id;
-        charStore.modifyHp(targetId, -damageTotal);
+        applyCharacterHpChange(targetId, -damageTotal);
       } else {
         const currentHp = target.hp !== undefined ? target.hp : target.hit_points;
         const newHp = Math.max(0, currentHp - damageTotal);
