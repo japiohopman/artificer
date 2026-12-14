@@ -914,8 +914,8 @@ const activeTokenCoordinates = draggedMonsterId
                         }
 
                         const activePcPos = gameMode === 'combat'
-      ? activeTokenPos
-      : (pcPositions?.[activeCharacterId] || playerPos);
+                          ? activeTokenPos
+                          : (pcPositions?.[activeCharacterId] || playerPos);
                         const mFootprint = monster.size === 'Large' ? 2 : 1;
                         let dist = Infinity;
                         for (let fy = 0; fy < mFootprint; fy++) {
