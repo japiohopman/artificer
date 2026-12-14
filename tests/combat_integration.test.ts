@@ -100,6 +100,49 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
       expect(goblin.hp).toBeGreaterThan(0);
     });
 
+    it('reads spawn marker coordinates for partySpawnPos and excludes all marker and player tokens from monsters', () => {
+      const map = migrateBattleMap(deserializeBattleMap(rawJson));
+      const mapWithMarkers = {
+        ...map,
+        tokens: [
+          {
+            id: 'marker-spawn-1',
+            name: 'Party Spawn Marker',
+            type: 'marker' as const,
+            x: 8,
+            y: 7,
+            size: 'Medium' as const
+          },
+          {
+            id: 'marker-note-1',
+            name: 'Ambush Trigger',
+            type: 'marker' as const,
+            x: 4,
+            y: 4,
+            size: 'Medium' as const
+          },
+          {
+            id: 'npc-ally-1',
+            name: 'Scout Ally',
+            type: 'npc' as const,
+            x: 6,
+            y: 7,
+            size: 'Medium' as const
+          },
+          ...map.tokens
+        ]
+      };
+
+      const converted = battleMapToCombatGrid(mapWithMarkers);
+
+      expect(converted.partySpawnPos).toEqual({ x: 8, y: 7 });
+      expect(converted.monsters.some(m => m.id === 'marker-spawn-1' || m.id === 'marker-note-1' || m.id === 'pc-entry-1')).toBe(false);
+      expect(converted.monsters.map(m => ({ id: m.id, type: m.type, isAlly: m.isAlly }))).toEqual([
+        { id: 'npc-ally-1', type: 'npc', isAlly: true },
+        { id: 'enemy-goblin-1', type: 'enemy', isAlly: false }
+      ]);
+    });
+
     it('preserves boundary edge doors without overwriting underlying cell terrain', () => {
       const map = migrateBattleMap(deserializeBattleMap(rawJson));
       const converted = battleMapToCombatGrid(map);

@@ -1,9 +1,11 @@
 // @ts-nocheck
-import { describe, it, expect, beforeEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, spyOn } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { checkLoS, findPath, isMoveBlockedByWalls, getDistance } from '../src/components/combat/combatUtils';
 import { fetchEquipmentData } from '../src/services/storageService';
+import { battleMapToCombatGrid } from '../src/components/devkit/BattleMapEditor/persistence/battleMapToCombatGrid';
+import { atlasService } from '../src/services/atlasService';
 import { useGameStore } from '../src/store/useGameStore';
 import { useCharacterStore } from '../src/store/useCharacterStore';
 import { useUIStore } from '../src/store/useUIStore';
@@ -1141,6 +1143,843 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
       await new Promise(r => setTimeout(r, 800));
       expect(attackCount).toBe(1);
       expect(useGameStore.getState().combatState.activeTurnIndex).toBe(0);
+    });
+
+  });
+
+  describe('4. Late-Spawn Initiative Synchronization & Encounter Lifecycle (#428)', () => {
+    const originalRollDiceBackground = useGameStore.getState().rollDiceBackground;
+    const originalResolveCombatAction = useGameStore.getState().resolveCombatAction;
+    const originalCombatState = useGameStore.getState().combatState;
+    const originalCharacters = useCharacterStore.getState().characters;
+    const originalActiveCharacterId = useCharacterStore.getState().activeCharacterId;
+    const originalGameMode = useUIStore.getState().gameMode;
+
+    const createGrid = () =>
+      Array(10).fill(null).map((_, y) => Array(10).fill(null).map((_, x) => ({ x, y, type: 'floor' })));
+
+    const makeHero = (id = 'char-hero', name = 'Phelaia', dex = 12): any => ({
+      id,
+      name,
+      class: 'Fighter',
+      isNpc: false,
+      hp: 25,
+      maxHp: 25,
+      ac: 15,
+      stats: { str: 14, dex, con: 14, int: 10, wis: 10, cha: 10 },
+      isUnconscious: false,
+      isDead: false
+    });
+
+    const installDeterministicInitiativeRoller = (
+      rollsByActorName: Record<string, number>,
+      recordedNotations: Array<{ actorId?: string; actorName?: string; notation: string; sourceSystem?: string }> = []
+    ) => {
+      useGameStore.setState({
+        rollDiceBackground: async (notation, label, context) => {
+          recordedNotations.push({
+            actorId: context?.actorId,
+            actorName: context?.actorName,
+            notation,
+            sourceSystem: context?.sourceSystem
+          });
+          const total = context?.actorName && rollsByActorName[context.actorName] !== undefined
+            ? rollsByActorName[context.actorName]
+            : 10;
+          return {
+            id: `roll-${Math.random().toString(36).slice(2, 7)}`,
+            notation,
+            label,
+            total,
+            modifier: 0,
+            rolls: [{ die: 20, result: total, valid: true }],
+            timestamp: Date.now(),
+            context
+          } as any;
+        }
+      });
+    };
+
+    beforeEach(() => {
+      useUIStore.setState({ gameMode: 'exploration', combatActionCategory: null, isTargeting: false, targetingAction: null });
+      useCharacterStore.setState({
+        activeCharacterId: 'char-hero',
+        characters: [makeHero('char-hero', 'Phelaia', 12)]
+      });
+      useGameStore.setState({
+        ruleset: '2014',
+        rollDiceBackground: originalRollDiceBackground,
+        resolveCombatAction: originalResolveCombatAction,
+        combatState: {
+          ...originalCombatState,
+          grid: createGrid(),
+          walls: [],
+          playerPos: { x: 2, y: 2 },
+          pcPositions: { 'char-hero': { x: 2, y: 2, rotation: 0 } },
+          monsters: [],
+          initiativeOrder: [],
+          activeTurnIndex: 0,
+          activeConditions: {},
+          activeAttack: null,
+          victoryXp: 0
+        }
+      });
+    });
+
+    afterEach(async () => {
+      await useGameStore.getState().completeCombat(false);
+      useGameStore.setState({
+        rollDiceBackground: originalRollDiceBackground,
+        resolveCombatAction: originalResolveCombatAction,
+        combatState: originalCombatState
+      });
+      useCharacterStore.setState({
+        characters: originalCharacters,
+        activeCharacterId: originalActiveCharacterId
+      });
+      useUIStore.setState({ gameMode: originalGameMode });
+    });
+
+    it('keeps pre-combat additions in monsters until startCombat rolls canonical initiative', async () => {
+      const recorded: Array<{ actorName?: string; notation: string; sourceSystem?: string }> = [];
+      installDeterministicInitiativeRoller({ Phelaia: 12, 'Pre Goblin': 16 }, recorded);
+
+      await useGameStore.getState().addMonsterToCombat({
+        ...goblinData,
+        name: 'Pre Goblin',
+        dexterity: 14
+      }, 6, 2);
+
+      expect(useGameStore.getState().combatState.monsters).toHaveLength(1);
+      expect(useGameStore.getState().combatState.monsters[0].awareness).toBe('idle');
+      expect(useGameStore.getState().combatState.initiativeOrder).toEqual([]);
+      expect(recorded).toHaveLength(0);
+
+      await useGameStore.getState().startCombat();
+
+      const state = useGameStore.getState().combatState;
+      expect(state.initiativeOrder.map(e => e.name)).toEqual(['Pre Goblin', 'Phelaia']);
+      expect(state.monsters[0].awareness).toBe('combat');
+      expect(recorded.find(r => r.actorName === 'Pre Goblin')).toEqual({
+        actorId: state.monsters[0].id,
+        actorName: 'Pre Goblin',
+        notation: '1d20+2',
+        sourceSystem: 'initiative'
+      });
+    });
+
+    it('enrolls mid-combat hostiles via addMonsterToCombat and spawnMonster using canonical dex modifiers', async () => {
+      const recorded: Array<{ actorId?: string; actorName?: string; notation: string; sourceSystem?: string }> = [];
+      installDeterministicInitiativeRoller({
+        Phelaia: 15,
+        'Late Goblin': 11,
+        'Spawned Orc': 9
+      }, recorded);
+
+      await useGameStore.getState().startCombat();
+      expect(useGameStore.getState().combatState.initiativeOrder.map(e => e.name)).toEqual(['Phelaia']);
+
+      await useGameStore.getState().addMonsterToCombat({
+        ...goblinData,
+        name: 'Late Goblin',
+        dexterity: 16,
+        stats: { ...goblinData.stats, dex: 16 }
+      }, 6, 2);
+
+      const loadEnemySpy = spyOn(atlasService, 'loadEnemy').mockResolvedValueOnce({
+        ...orcData,
+        name: 'Spawned Orc',
+        dexterity: 8,
+        stats: { ...orcData.stats, dex: 8 }
+      });
+
+      try {
+        await useGameStore.getState().spawnMonster('orc', 7, 2);
+      } finally {
+        loadEnemySpy.mockRestore();
+      }
+
+      const state = useGameStore.getState().combatState;
+      expect(state.monsters).toHaveLength(2);
+      expect(state.initiativeOrder.map(e => ({ name: e.name, isPlayer: e.isPlayer, isAlly: e.isAlly }))).toEqual([
+        { name: 'Phelaia', isPlayer: true, isAlly: false },
+        { name: 'Late Goblin', isPlayer: false, isAlly: false },
+        { name: 'Spawned Orc', isPlayer: false, isAlly: false }
+      ]);
+      expect(state.monsters.every(m => m.awareness === 'combat')).toBe(true);
+      expect(recorded.find(r => r.actorName === 'Late Goblin')?.notation).toBe('1d20+3');
+      expect(recorded.find(r => r.actorName === 'Spawned Orc')?.notation).toBe('1d20-1');
+    });
+
+    it('inserts late combatants only into the remaining turn slice without interrupting the active actor', async () => {
+      installDeterministicInitiativeRoller({
+        FastPC: 18,
+        Phelaia: 12,
+        'Existing Orc': 8,
+        'Faster Late Goblin': 20,
+        'Tied Late Goblin': 8,
+        'Slower Late Goblin': 4
+      });
+      useCharacterStore.setState({
+        activeCharacterId: 'char-fast',
+        characters: [makeHero('char-fast', 'FastPC', 14), makeHero('char-hero', 'Phelaia', 12)]
+      });
+
+      await useGameStore.getState().addMonsterToCombat({ ...orcData, name: 'Existing Orc' }, 8, 2);
+      await useGameStore.getState().startCombat();
+
+      // Advance from FastPC (index 0) to Phelaia (index 1)
+      useGameStore.getState().nextTurn();
+      expect(useGameStore.getState().combatState.activeTurnIndex).toBe(1);
+      expect(useGameStore.getState().combatState.initiativeOrder[1].name).toBe('Phelaia');
+
+      // Add a late hostile whose initiative (20) exceeds the active actor (12) and earlier FastPC (18)
+      await useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Faster Late Goblin' }, 6, 2);
+      await useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Tied Late Goblin' }, 6, 3);
+      await useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Slower Late Goblin' }, 6, 4);
+
+      const state = useGameStore.getState().combatState;
+      expect(state.activeTurnIndex).toBe(1);
+      expect(state.initiativeOrder[1].name).toBe('Phelaia');
+      expect(state.initiativeOrder.map(e => e.name)).toEqual([
+        'FastPC',
+        'Phelaia',
+        'Faster Late Goblin',
+        'Existing Orc',
+        'Tied Late Goblin',
+        'Slower Late Goblin'
+      ]);
+    });
+
+    it('preserves pending hostile callbacks when a faster late hostile is added mid-turn', async () => {
+      let releaseLookup!: () => void;
+      let signalLookupStarted!: () => void;
+      const lookupStarted = new Promise<void>((resolve) => { signalLookupStarted = resolve; });
+      const lookupGate = new Promise<void>((resolve) => { releaseLookup = resolve; });
+      const attackedBy: string[] = [];
+
+      useUIStore.setState({ gameMode: 'combat' });
+      useGameStore.setState({
+        resolveCombatAction: async (actor) => {
+          attackedBy.push(actor.id);
+        },
+        combatState: {
+          ...useGameStore.getState().combatState,
+          grid: createGrid(),
+          walls: [],
+          playerPos: { x: 2, y: 2 },
+          pcPositions: { 'char-hero': { x: 2, y: 2, rotation: 0 } },
+          monsters: [
+            {
+              id: 'goblin-active',
+              name: 'Active Goblin',
+              type: 'enemy',
+              size: 'Small',
+              hp: 7,
+              maxHp: 7,
+              x: 2,
+              y: 3,
+              speed: 6,
+              viewDirection: 0,
+              awareness: 'combat',
+              actions: goblinData.actions
+            }
+          ],
+          initiativeOrder: [
+            { id: 'goblin-active', name: 'Active Goblin', value: 12, isPlayer: false, isAlly: false },
+            { id: 'char-hero', name: 'Phelaia', value: 10, isPlayer: true, isAlly: false }
+          ],
+          activeTurnIndex: 0
+        }
+      });
+
+      installDeterministicInitiativeRoller({ 'Faster Late Goblin': 22 });
+
+      await useGameStore.getState().executeMonsterTurn('goblin-active', async () => {
+        signalLookupStarted();
+        await lookupGate;
+        return { weapon_range: 'Melee', properties: [], range: { normal: 5 } };
+      });
+      await lookupStarted;
+
+      await useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Faster Late Goblin' }, 5, 5);
+
+      const midState = useGameStore.getState().combatState;
+      expect(midState.activeTurnIndex).toBe(0);
+      expect(midState.initiativeOrder[0].id).toBe('goblin-active');
+      expect(midState.initiativeOrder[1].name).toBe('Faster Late Goblin');
+
+      releaseLookup();
+      await new Promise(r => setTimeout(r, 750));
+
+      expect(attackedBy).toEqual(['goblin-active']);
+      expect(useGameStore.getState().combatState.activeTurnIndex).toBe(1);
+      expect(useGameStore.getState().combatState.initiativeOrder[1].name).toBe('Faster Late Goblin');
+    });
+
+    it('preserves ally classification mid-combat and never dispatches hostile AI for allies', async () => {
+      installDeterministicInitiativeRoller({ Phelaia: 15, 'Ally Ranger': 12 });
+      let aiAttackDispatched = false;
+      useGameStore.setState({
+        resolveCombatAction: async () => {
+          aiAttackDispatched = true;
+        }
+      });
+
+      await useGameStore.getState().startCombat();
+      await useGameStore.getState().addMonsterToCombat({
+        name: 'Ally Ranger',
+        isAlly: true,
+        hp: 18,
+        dexterity: 14,
+        actions: goblinData.actions
+      }, 3, 2);
+
+      const state = useGameStore.getState().combatState;
+      const allyEntry = state.initiativeOrder.find(e => e.name === 'Ally Ranger');
+      expect(allyEntry).toBeDefined();
+      expect(allyEntry?.isPlayer).toBe(true);
+      expect(allyEntry?.isAlly).toBe(true);
+
+      useGameStore.getState().nextTurn();
+      expect(useGameStore.getState().combatState.activeTurnIndex).toBe(1);
+      await new Promise(r => setTimeout(r, 750));
+
+      expect(aiAttackDispatched).toBe(false);
+    });
+
+    it('prevents duplicate initiative entries across re-adds, concurrent spawns, dead actors, and in-flight startCombat', async () => {
+      installDeterministicInitiativeRoller({
+        Phelaia: 14,
+        'Concurrent A': 16,
+        'Concurrent B': 11,
+        'Dead Goblin': 20
+      });
+
+      await useGameStore.getState().startCombat();
+
+      await Promise.all([
+        useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Concurrent A' }, 6, 2),
+        useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Concurrent B' }, 6, 3),
+        useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Dead Goblin', hit_points: 0, hp: 0 }, 6, 4),
+        useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Dead Override Goblin', hp: 0 }, 6, 5)
+      ]);
+
+      let state = useGameStore.getState().combatState;
+      expect(state.monsters).toHaveLength(4);
+      expect(state.initiativeOrder.map(e => e.name)).toEqual(['Phelaia', 'Concurrent A', 'Concurrent B']);
+
+      // Re-adding the same runtime combatant must not duplicate monsters or initiative entries.
+      const existingRuntime = state.monsters.find(m => m.name === 'Concurrent A')!;
+      await useGameStore.getState().addMonsterToCombat(existingRuntime);
+
+      state = useGameStore.getState().combatState;
+      expect(state.monsters.filter(m => m.id === existingRuntime.id)).toHaveLength(1);
+      expect(state.initiativeOrder.filter(e => e.id === existingRuntime.id)).toHaveLength(1);
+
+      // Adding a hostile while startCombat is awaiting rolls must include it once in the final order.
+      let releaseHeroRoll!: (res: any) => void;
+      let signalHeroRollStarted!: () => void;
+      const heroRollStarted = new Promise<void>((resolve) => { signalHeroRollStarted = resolve; });
+
+      useGameStore.setState({
+        combatState: {
+          ...useGameStore.getState().combatState,
+          monsters: [],
+          initiativeOrder: [],
+          activeTurnIndex: 0
+        },
+        rollDiceBackground: async (notation, label, context) => {
+          if (context?.actorName === 'Phelaia') {
+            signalHeroRollStarted();
+            return await new Promise((resolve) => { releaseHeroRoll = resolve; });
+          }
+          return {
+            id: `roll-${context?.actorId}`,
+            notation,
+            label,
+            total: 17,
+            modifier: 0,
+            rolls: [{ die: 20, result: 17, valid: true }],
+            timestamp: Date.now(),
+            context
+          } as any;
+        }
+      });
+
+      const startPromise = useGameStore.getState().startCombat();
+      await heroRollStarted;
+
+      await useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Inflight Goblin' }, 6, 5);
+      releaseHeroRoll({
+        id: 'roll-hero',
+        notation: '1d20+1',
+        label: 'Initiative: Phelaia',
+        total: 12,
+        modifier: 1,
+        rolls: [{ die: 20, result: 11, valid: true }],
+        timestamp: Date.now()
+      });
+      await startPromise;
+
+      const finalOrder = useGameStore.getState().combatState.initiativeOrder;
+      expect(finalOrder.map(e => e.name)).toEqual(['Inflight Goblin', 'Phelaia']);
+      expect(new Set(finalOrder.map(e => e.id)).size).toBe(finalOrder.length);
+    });
+
+    it('ignores stale late-spawn initiative rolls if combat completes before the roll resolves', async () => {
+      let releaseLateRoll!: (res: any) => void;
+      let signalLateRollStarted!: () => void;
+      const lateRollStarted = new Promise<void>((resolve) => { signalLateRollStarted = resolve; });
+
+      installDeterministicInitiativeRoller({ Phelaia: 15 });
+      await useGameStore.getState().startCombat();
+
+      useGameStore.setState({
+        rollDiceBackground: async () => {
+          signalLateRollStarted();
+          return await new Promise((resolve) => { releaseLateRoll = resolve; });
+        }
+      });
+
+      const lateAddPromise = useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Ghost Goblin' }, 6, 2);
+      await lateRollStarted;
+
+      await useGameStore.getState().completeCombat(false);
+      releaseLateRoll({
+        id: 'roll-ghost',
+        notation: '1d20+2',
+        label: 'Initiative: Ghost Goblin',
+        total: 19,
+        modifier: 2,
+        rolls: [{ die: 20, result: 17, valid: true }],
+        timestamp: Date.now()
+      });
+      await lateAddPromise;
+
+      expect(useGameStore.getState().combatState.initiativeOrder).toEqual([]);
+      expect(useGameStore.getState().combatState.monsters).toEqual([]);
+    });
+
+    it('synchronizes removal and victory completion for late-spawned hostiles', async () => {
+      installDeterministicInitiativeRoller({
+        Phelaia: 16,
+        'Late Goblin 1': 12,
+        'Late Goblin 2': 8
+      });
+
+      await useGameStore.getState().startCombat();
+      await useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Late Goblin 1', xp: 50 }, 6, 2);
+      await useGameStore.getState().addMonsterToCombat({ ...goblinData, name: 'Late Goblin 2', xp: 50 }, 6, 3);
+
+      const [g1, g2] = useGameStore.getState().combatState.monsters;
+
+      // Advance onto Late Goblin 1 (index 1) and remove it; active index must advance once to Late Goblin 2.
+      useGameStore.getState().nextTurn();
+      expect(useGameStore.getState().combatState.initiativeOrder[1].id).toBe(g1.id);
+
+      useGameStore.getState().removeMonsterFromCombat(g1.id);
+      let state = useGameStore.getState().combatState;
+      expect(state.initiativeOrder.map(e => e.id)).toEqual(['char-hero', g2.id]);
+      expect(state.activeTurnIndex).toBe(1);
+
+      // Defeat and remove the remaining late hostile -> encounter completes cleanly.
+      useGameStore.getState().updateMonsterHp(g2.id, 0);
+      useGameStore.getState().removeMonsterFromCombat(g2.id);
+
+      expect(useUIStore.getState().gameMode).toBe('exploration');
+      expect(useGameStore.getState().combatState.initiativeOrder).toEqual([]);
+      expect(useGameStore.getState().combatState.monsters).toEqual([]);
+    });
+
+    it('dispatches executeMonsterTurn and reaches resolveCombatAction for an in-range late-spawned hostile', async () => {
+      installDeterministicInitiativeRoller({ Phelaia: 15, 'Late Scimitar Goblin': 10 });
+      let resolvedActorId = '';
+      let resolvedActionName = '';
+
+      await useGameStore.getState().startCombat();
+      useGameStore.setState({
+        resolveCombatAction: async (actor, _target, action) => {
+          resolvedActorId = actor.id;
+          resolvedActionName = action.name;
+          return true;
+        }
+      });
+
+      await useGameStore.getState().addMonsterToCombat({
+        ...goblinData,
+        name: 'Late Scimitar Goblin'
+      }, 2, 3); // adjacent to Phelaia at (2, 2)
+
+      const lateGoblin = useGameStore.getState().combatState.monsters[0];
+      expect(useGameStore.getState().combatState.initiativeOrder[1].id).toBe(lateGoblin.id);
+
+      useGameStore.getState().nextTurn();
+      await new Promise(r => setTimeout(r, 1400));
+
+      expect(resolvedActorId).toBe(lateGoblin.id);
+      expect(resolvedActionName).toBe('scimitar');
+    });
+
+    it('clears stale initiative and invalidates pending callbacks when loading a BattleMap', async () => {
+      let releaseLookup!: () => void;
+      let signalLookupStarted!: () => void;
+      const lookupStarted = new Promise<void>((resolve) => { signalLookupStarted = resolve; });
+      const lookupGate = new Promise<void>((resolve) => { releaseLookup = resolve; });
+      let staleActionExecuted = false;
+
+      useUIStore.setState({ gameMode: 'combat' });
+      useGameStore.setState({
+        resolveCombatAction: async () => {
+          staleActionExecuted = true;
+        },
+        combatState: {
+          ...useGameStore.getState().combatState,
+          grid: createGrid(),
+          walls: [],
+          playerPos: { x: 2, y: 2 },
+          pcPositions: { 'char-hero': { x: 2, y: 2, rotation: 0 } },
+          victoryXp: 75,
+          activeConditions: { 'old-goblin': ['stunned'] },
+          monsters: [
+            {
+              id: 'old-goblin',
+              name: 'Old Goblin',
+              type: 'enemy',
+              size: 'Small',
+              hp: 7,
+              maxHp: 7,
+              x: 2,
+              y: 3,
+              speed: 6,
+              viewDirection: 0,
+              awareness: 'combat',
+              actions: goblinData.actions
+            }
+          ],
+          initiativeOrder: [
+            { id: 'old-goblin', name: 'Old Goblin', value: 18, isPlayer: false, isAlly: false },
+            { id: 'char-hero', name: 'Phelaia', value: 10, isPlayer: true, isAlly: false }
+          ],
+          activeTurnIndex: 0
+        }
+      });
+
+      await useGameStore.getState().executeMonsterTurn('old-goblin', async () => {
+        signalLookupStarted();
+        await lookupGate;
+        return { weapon_range: 'Melee', properties: [], range: { normal: 5 } };
+      });
+      await lookupStarted;
+
+      installDeterministicInitiativeRoller({ Phelaia: 15, 'Map Orc': 12 });
+
+      await useGameStore.getState().loadCombatMap({
+        grid: createGrid(),
+        walls: [],
+        background: 'stone_keep.png',
+        partySpawnPos: { x: 2, y: 2 },
+        monsters: [
+          {
+            id: 'map-orc-1',
+            name: 'Map Orc',
+            type: 'enemy',
+            hp: 15,
+            maxHp: 15,
+            x: 7,
+            y: 7,
+            awareness: 'idle',
+            viewDirection: 3,
+            perception: 10,
+            speed: 6,
+            stats: { str: 16, dex: 12, con: 16, int: 7, wis: 11, cha: 10 },
+            isAlly: false,
+            actions: orcData.actions
+          }
+        ]
+      });
+
+      releaseLookup();
+      await new Promise(r => setTimeout(r, 50));
+
+      const state = useGameStore.getState().combatState;
+      expect(staleActionExecuted).toBe(false);
+      expect(state.victoryXp).toBe(0);
+      expect(state.activeConditions).toEqual({});
+      expect(state.monsters.map(m => m.id)).toEqual(['map-orc-1']);
+      expect(state.initiativeOrder.map(e => e.id)).toEqual(['char-hero', 'map-orc-1']);
+      expect(state.initiativeOrder.some(e => e.id === 'old-goblin')).toBe(false);
+
+      // In exploration mode, replacing the map clears stale initiative without auto-starting combat.
+      useUIStore.setState({ gameMode: 'exploration' });
+      await useGameStore.getState().loadCombatMap({
+        grid: createGrid(),
+        walls: [],
+        background: 'fay_forest.png',
+        partySpawnPos: { x: 2, y: 2 },
+        monsters: []
+      });
+      expect(useGameStore.getState().combatState.initiativeOrder).toEqual([]);
+      expect(useGameStore.getState().combatState.monsters).toEqual([]);
+    });
+
+    it('preserves ally classification and excludes dead map tokens on loadCombatMap, and ignores superseded loads', async () => {
+      installDeterministicInitiativeRoller({
+        Phelaia: 16,
+        'Map Ally': 14,
+        'Map Hostile': 10,
+        'Dead Map Orc': 20
+      });
+      useUIStore.setState({ gameMode: 'combat' });
+
+      await useGameStore.getState().loadCombatMap({
+        grid: createGrid(),
+        walls: [],
+        background: 'stone_keep.png',
+        partySpawnPos: { x: 2, y: 2 },
+        monsters: [
+          {
+            id: 'map-ally-1',
+            name: 'Map Ally',
+            type: 'npc',
+            hp: 20,
+            maxHp: 20,
+            x: 3,
+            y: 2,
+            awareness: 'idle',
+            viewDirection: 1,
+            perception: 10,
+            speed: 6,
+            isAlly: true,
+            actions: []
+          },
+          {
+            id: 'map-hostile-1',
+            name: 'Map Hostile',
+            type: 'enemy',
+            hp: 15,
+            maxHp: 15,
+            x: 7,
+            y: 7,
+            awareness: 'idle',
+            viewDirection: 3,
+            perception: 10,
+            speed: 6,
+            isAlly: false,
+            actions: orcData.actions
+          },
+          {
+            id: 'map-dead-1',
+            name: 'Dead Map Orc',
+            type: 'enemy',
+            hp: 0,
+            maxHp: 15,
+            x: 8,
+            y: 7,
+            awareness: 'idle',
+            viewDirection: 3,
+            perception: 10,
+            speed: 6,
+            isAlly: false,
+            actions: orcData.actions
+          }
+        ]
+      });
+
+      const loadedState = useGameStore.getState().combatState;
+      expect(loadedState.initiativeOrder.map(e => ({ id: e.id, isPlayer: e.isPlayer, isAlly: e.isAlly }))).toEqual([
+        { id: 'char-hero', isPlayer: true, isAlly: false },
+        { id: 'map-ally-1', isPlayer: true, isAlly: true },
+        { id: 'map-hostile-1', isPlayer: false, isAlly: false }
+      ]);
+
+      // If combat completes while an earlier loadCombatMap is waiting on an in-flight startCombat,
+      // the superseded load must not re-start combat afterwards.
+      let releaseHeroRoll!: (res: any) => void;
+      let signalHeroRollStarted!: () => void;
+      const heroRollStarted = new Promise<void>((resolve) => { signalHeroRollStarted = resolve; });
+
+      useGameStore.setState({
+        rollDiceBackground: async (notation, label, context) => {
+          if (context?.actorName === 'Phelaia') {
+            signalHeroRollStarted();
+            return await new Promise((resolve) => { releaseHeroRoll = resolve; });
+          }
+          return {
+            id: `roll-${context?.actorId}`,
+            notation,
+            label,
+            total: 10,
+            modifier: 0,
+            rolls: [{ die: 20, result: 10, valid: true }],
+            timestamp: Date.now(),
+            context
+          } as any;
+        }
+      });
+
+      const inFlightStart = useGameStore.getState().startCombat();
+      await heroRollStarted;
+
+      const supersededLoad = useGameStore.getState().loadCombatMap({
+        grid: createGrid(),
+        walls: [],
+        background: 'fay_forest.png',
+        partySpawnPos: { x: 2, y: 2 },
+        monsters: []
+      });
+
+      await useGameStore.getState().completeCombat(false);
+      releaseHeroRoll({
+        id: 'roll-hero',
+        notation: '1d20+1',
+        label: 'Initiative: Phelaia',
+        total: 15,
+        modifier: 1,
+        rolls: [{ die: 20, result: 14, valid: true }],
+        timestamp: Date.now()
+      });
+
+      await Promise.all([inFlightStart, supersededLoad]);
+
+      expect(useUIStore.getState().gameMode).toBe('exploration');
+      expect(useGameStore.getState().combatState.initiativeOrder).toEqual([]);
+      expect(useGameStore.getState().combatState.monsters).toEqual([]);
+    });
+
+    it('preserves authored non-default BattleMap partySpawnPos across active combat load, multi-PC overlap avoidance, and fresh encounter reset', async () => {
+      installDeterministicInitiativeRoller({ Phelaia: 16, Lyra: 12, 'Spawn Blocker': 8 });
+      useUIStore.setState({ gameMode: 'combat' });
+
+      await useGameStore.getState().loadCombatMap({
+        grid: createGrid(),
+        walls: [],
+        background: 'stone_keep.png',
+        partySpawnPos: { x: 8, y: 7 },
+        monsters: []
+      });
+
+      const singlePcState = useGameStore.getState().combatState;
+      expect(singlePcState.playerPos).toEqual({ x: 8, y: 7 });
+      expect(singlePcState.pcPositions?.['char-hero']).toEqual({ x: 8, y: 7, rotation: 0 });
+
+      // Multi-PC load when a monster occupies the authored spawn tile: no overlaps, valid grid bounds, aligned playerPos.
+      useCharacterStore.setState({
+        activeCharacterId: 'char-hero',
+        characters: [makeHero('char-hero', 'Phelaia', 14), makeHero('char-lyra', 'Lyra', 10)]
+      });
+
+      await useGameStore.getState().loadCombatMap({
+        grid: createGrid(),
+        walls: [],
+        background: 'stone_keep.png',
+        partySpawnPos: { x: 8, y: 7 },
+        monsters: [
+          {
+            id: 'blocker-1',
+            name: 'Spawn Blocker',
+            type: 'enemy',
+            hp: 15,
+            maxHp: 15,
+            x: 8,
+            y: 7,
+            awareness: 'idle',
+            viewDirection: 3,
+            perception: 10,
+            speed: 6,
+            isAlly: false,
+            actions: orcData.actions
+          }
+        ]
+      });
+
+      const multiPcState = useGameStore.getState().combatState;
+      const heroPos = multiPcState.pcPositions?.['char-hero'];
+      const lyraPos = multiPcState.pcPositions?.['char-lyra'];
+      expect(heroPos).toBeDefined();
+      expect(lyraPos).toBeDefined();
+      expect(`${heroPos!.x},${heroPos!.y}`).not.toBe('8,7');
+      expect(`${lyraPos!.x},${lyraPos!.y}`).not.toBe('8,7');
+      expect(`${heroPos!.x},${heroPos!.y}`).not.toBe(`${lyraPos!.x},${lyraPos!.y}`);
+      for (const pos of [heroPos!, lyraPos!]) {
+        expect(pos.x).toBeGreaterThanOrEqual(0);
+        expect(pos.x).toBeLessThan(10);
+        expect(pos.y).toBeGreaterThanOrEqual(0);
+        expect(pos.y).toBeLessThan(10);
+      }
+      const activeId = useCharacterStore.getState().activeCharacterId;
+      expect(multiPcState.playerPos).toEqual({
+        x: multiPcState.pcPositions![activeId].x,
+        y: multiPcState.pcPositions![activeId].y
+      });
+
+      // Completing combat clears the BattleMap spawn override so ordinary startCombat uses { x: 2, y: 2 }.
+      await useGameStore.getState().completeCombat(false);
+      useCharacterStore.setState({
+        activeCharacterId: 'char-hero',
+        characters: [makeHero('char-hero', 'Phelaia', 12)]
+      });
+      await useGameStore.getState().startCombat();
+
+      const freshState = useGameStore.getState().combatState;
+      expect(freshState.playerPos).toEqual({ x: 2, y: 2 });
+      expect(freshState.pcPositions?.['char-hero']).toEqual({ x: 2, y: 2, rotation: 0 });
+    });
+
+    it('excludes BattleMap marker tokens from monsters and initiativeOrder while keeping enemy, npc, and authored spawn intact', async () => {
+      installDeterministicInitiativeRoller({
+        Phelaia: 16,
+        'Scout Ally': 14,
+        'Map Goblin': 10
+      });
+      useUIStore.setState({ gameMode: 'combat' });
+
+      const rep = battleMapToCombatGrid({
+        version: 2,
+        id: 'marker-exclusion-test',
+        name: 'Marker Exclusion Test',
+        metadata: {
+          createdAt: '2026-12-14T00:00:00.000Z',
+          updatedAt: '2026-12-14T00:00:00.000Z',
+          theme: 'fay_forest'
+        },
+        dimensions: { width: 10, height: 10 },
+        grid: { type: 'square', cellSize: 40, unit: 'ft', scale: 5, visible: true, snap: true },
+        background: { type: 'image', value: 'fay_forest.png', opacity: 1 },
+        terrain: [],
+        edges: [],
+        objects: [],
+        tokens: [
+          { id: 'spawn-marker', name: 'Party Spawn', type: 'marker', x: 8, y: 7, size: 'Medium' },
+          { id: 'cue-marker', name: 'Trap Trigger', type: 'marker', x: 5, y: 5, size: 'Medium' },
+          { id: 'npc-1', name: 'Scout Ally', type: 'npc', x: 7, y: 7, size: 'Medium' },
+          { id: 'enemy-1', name: 'Map Goblin', type: 'enemy', x: 2, y: 2, size: 'Medium' }
+        ],
+        labels: [],
+        markers: [],
+        layers: []
+      });
+
+      expect(rep.partySpawnPos).toEqual({ x: 8, y: 7 });
+      expect(rep.monsters.some(m => m.id === 'spawn-marker' || m.id === 'cue-marker')).toBe(false);
+
+      await useGameStore.getState().loadCombatMap({
+        grid: rep.grid,
+        monsters: rep.monsters,
+        background: rep.background,
+        walls: rep.walls,
+        partySpawnPos: rep.partySpawnPos!
+      });
+
+      const state = useGameStore.getState().combatState;
+      expect(state.playerPos).toEqual({ x: 8, y: 7 });
+      expect(state.pcPositions?.['char-hero']).toEqual({ x: 8, y: 7, rotation: 0 });
+      expect(state.monsters.map(m => m.id)).toEqual(['npc-1', 'enemy-1']);
+      expect(state.initiativeOrder.map(e => ({ id: e.id, isPlayer: e.isPlayer, isAlly: e.isAlly }))).toEqual([
+        { id: 'char-hero', isPlayer: true, isAlly: false },
+        { id: 'npc-1', isPlayer: true, isAlly: true },
+        { id: 'enemy-1', isPlayer: false, isAlly: false }
+      ]);
     });
 
   });

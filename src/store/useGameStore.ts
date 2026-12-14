@@ -74,6 +74,7 @@ export interface CombatMonster {
 
 export interface CombatState {
   playerPos: { x: number; y: number };
+  partySpawnPos?: { x: number; y: number };
   pcPositions?: Record<string, { x: number; y: number; rotation?: number }>;
   monsters: CombatMonster[];
   initiativeOrder: Array<{
@@ -190,14 +191,21 @@ interface GameState {
   // Combat Actions
   setPlayerPos: (x: number, y: number, pcId?: string) => void;
   updateMonsterHp: (id: string, hp: number) => void;
-  addMonsterToCombat: (monster: any, x?: number, y?: number) => void;
+  addMonsterToCombat: (monster: any, x?: number, y?: number) => Promise<void>;
   spawnMonster: (index: string, x?: number, y?: number) => Promise<void>;
   removeMonsterFromCombat: (id: string) => void;
   toggleDoor: (x: number, y: number, edgeId?: string) => void;
   completeCombat: (victory: boolean) => Promise<void>;
   startTurnForIndex: (targetIndex: number) => void;
   nextTurn: () => void;
-  startCombat: () => Promise<void>;
+  startCombat: (options?: { partySpawnPos?: { x: number; y: number } }) => Promise<void>;
+  loadCombatMap: (representation: {
+    grid: TacticalCell[][];
+    monsters: CombatMonster[];
+    background: string | null;
+    walls: any[];
+    partySpawnPos: { x: number; y: number };
+  }) => Promise<void>;
   resolveCombatAction: (actor: any, target: any, action: any, turnContext?: { executionVersion: number; turnIndex: number; actorId: string }) => Promise<boolean | void>;
   executeMonsterTurn: (monsterId: string, equipmentDataLookup?: (index: string, ruleset?: '2014' | '2024') => Promise<any>) => Promise<void>;
   setCombatMapBackground: (combatMapBackground: string | null) => void;
@@ -254,6 +262,176 @@ let isStartingCombat = false;
 let isCompletingCombat = false;
 // Invalidates delayed hostile-turn callbacks whenever initiative advances or an encounter changes.
 let turnExecutionVersion = 0;
+// Invalidates in-flight async initiative rolls when an encounter is restarted, replaced, or completed.
+let encounterGeneration = 0;
+let activeStartCombatPromise: Promise<void> | null = null;
+const pendingInitiativeMonsterIds = new Set<string>();
+let runtimeMonsterSequence = 0;
+
+type InitiativeEntry = CombatState['initiativeOrder'][number];
+
+const getDexterityModifier = (dex?: number): number =>
+  typeof dex === 'number' && Number.isFinite(dex) ? Math.floor((dex - 10) / 2) : 0;
+
+const isLivingMonster = (monster: CombatMonster | undefined): monster is CombatMonster =>
+  Boolean(monster && monster.hp > 0);
+
+/**
+ * Inserts a late combatant strictly into the remaining turn slice (after activeTurnIndex)
+ * so the active actor's index, identity, and pending callbacks remain untouched.
+ */
+const findRemainingTurnInsertIndex = (
+  order: CombatState['initiativeOrder'],
+  activeTurnIndex: number,
+  value: number
+): number => {
+  if (order.length === 0) return 0;
+  const clampedActive = Math.max(0, Math.min(activeTurnIndex, order.length - 1));
+  for (let i = clampedActive + 1; i < order.length; i += 1) {
+    if (order[i].value < value) {
+      return i;
+    }
+  }
+  return order.length;
+};
+
+const rollCombatMonsterInitiativeEntry = async (
+  monster: CombatMonster,
+  rollDiceBackground: GameState['rollDiceBackground'],
+  ruleset: '2014' | '2024'
+): Promise<InitiativeEntry> => {
+  const dexterityModifier = getDexterityModifier(monster.stats?.dex);
+  const roll = await rollDiceBackground(
+    `1d20${dexterityModifier >= 0 ? '+' : ''}${dexterityModifier}`,
+    `Initiative: ${monster.name}`,
+    {
+      actionId: 'initiative',
+      actorId: String(monster.id),
+      actorName: monster.name,
+      sourceSystem: 'initiative',
+      ruleset
+    }
+  );
+
+  return {
+    id: monster.id,
+    name: monster.name,
+    value: roll.total,
+    isPlayer: Boolean(monster.isAlly),
+    isAlly: Boolean(monster.isAlly)
+  };
+};
+
+const clampGridCoordinate = (
+  pos: { x: number; y: number },
+  grid: TacticalCell[][]
+): { x: number; y: number } => {
+  const gridHeight = Array.isArray(grid) ? grid.length : 0;
+  const gridWidth = gridHeight > 0 && Array.isArray(grid[0]) ? grid[0].length : 0;
+  if (gridWidth <= 0 || gridHeight <= 0) {
+    return { x: Math.round(pos.x), y: Math.round(pos.y) };
+  }
+  return {
+    x: Math.max(0, Math.min(gridWidth - 1, Math.round(pos.x))),
+    y: Math.max(0, Math.min(gridHeight - 1, Math.round(pos.y)))
+  };
+};
+
+/**
+ * Resolves non-overlapping starting coordinates for each active party member.
+ * Uses the authored BattleMap spawn point when present, falling back to the
+ * default { x: 2, y: 2 } staging layout for fresh encounters.
+ */
+const resolvePartyStartPositions = (
+  activeParty: any[],
+  monsters: CombatMonster[],
+  grid: TacticalCell[][],
+  authoredOrigin?: { x: number; y: number },
+  preferredLeadId?: string
+): {
+  pcPositions: Record<string, { x: number; y: number; rotation: number }>;
+  leadCharacterId?: string;
+} => {
+  const pcPositions: Record<string, { x: number; y: number; rotation: number }> = {};
+  if (activeParty.length === 0) {
+    return { pcPositions };
+  }
+
+  const occupiedPositions = new Set<string>();
+  monsters.forEach(m => occupiedPositions.add(`${m.x},${m.y}`));
+
+  if (!authoredOrigin) {
+    activeParty.forEach((c: any, index: number) => {
+      let x = 2 + Math.floor(index / 3);
+      let y = 2 + (index % 3);
+
+      while (occupiedPositions.has(`${x},${y}`)) {
+        y++;
+        if (y > 6) {
+          y = 2;
+          x++;
+        }
+      }
+
+      occupiedPositions.add(`${x},${y}`);
+      pcPositions[c.id] = { x, y, rotation: 0 };
+    });
+
+    return { pcPositions, leadCharacterId: activeParty[0]?.id };
+  }
+
+  const gridHeight = Array.isArray(grid) ? grid.length : 0;
+  const gridWidth = gridHeight > 0 && Array.isArray(grid[0]) ? grid[0].length : 0;
+  const origin = clampGridCoordinate(authoredOrigin, grid);
+
+  const leadMember =
+    (preferredLeadId ? activeParty.find((c: any) => c.id === preferredLeadId) : undefined) ||
+    activeParty[0];
+  const orderedParty = [
+    leadMember,
+    ...activeParty.filter((c: any) => c.id !== leadMember.id)
+  ];
+
+  const isCellAvailable = (x: number, y: number): boolean => {
+    if (gridWidth > 0 && gridHeight > 0) {
+      if (x < 0 || x >= gridWidth || y < 0 || y >= gridHeight) return false;
+      if (grid[y]?.[x]?.type === 'wall') return false;
+    }
+    return !occupiedPositions.has(`${x},${y}`);
+  };
+
+  const maxRadius = Math.max(gridWidth, gridHeight, orderedParty.length + 2);
+
+  orderedParty.forEach((c: any) => {
+    let chosen: { x: number; y: number } | null = null;
+
+    for (let radius = 0; radius <= maxRadius && !chosen; radius += 1) {
+      if (radius === 0) {
+        if (isCellAvailable(origin.x, origin.y)) {
+          chosen = { x: origin.x, y: origin.y };
+        }
+        continue;
+      }
+
+      for (let dy = -radius; dy <= radius && !chosen; dy += 1) {
+        for (let dx = -radius; dx <= radius && !chosen; dx += 1) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+          const cx = origin.x + dx;
+          const cy = origin.y + dy;
+          if (isCellAvailable(cx, cy)) {
+            chosen = { x: cx, y: cy };
+          }
+        }
+      }
+    }
+
+    const finalPos = chosen || origin;
+    occupiedPositions.add(`${finalPos.x},${finalPos.y}`);
+    pcPositions[c.id] = { x: finalPos.x, y: finalPos.y, rotation: 0 };
+  });
+
+  return { pcPositions, leadCharacterId: leadMember.id };
+};
 
 export const useGameStore = create<GameState>((set, get) => ({
   ruleset: '2014',
@@ -448,80 +626,166 @@ export const useGameStore = create<GameState>((set, get) => ({
     };
   }),
 
-  addMonsterToCombat: (monster, targetX, targetY) => set((state) => {
-    const id = `m-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+  addMonsterToCombat: async (monster, targetX, targetY) => {
+    let targetMonsterId = '';
 
-    let x = targetX ?? 8;
-    let y = targetY ?? 2;
+    set((state) => {
+      const existingById = monster?.id
+        ? state.combatState.monsters.find(m => m.id === monster.id)
+        : undefined;
 
-    if (targetX === undefined || targetY === undefined) {
-      // Find an empty spot (excluding both other monsters and player characters)
-      const occupiedPositions = new Set();
-      state.combatState.monsters.forEach(m => occupiedPositions.add(`${m.x},${m.y}`));
+      if (existingById) {
+        targetMonsterId = existingById.id;
+        return state;
+      }
 
-      const pcPositions = state.combatState.pcPositions || {};
-      Object.values(pcPositions).forEach((p: any) => {
-        if (p && typeof p === 'object' && 'x' in p && 'y' in p) {
-          occupiedPositions.add(`${p.x},${p.y}`);
+      runtimeMonsterSequence += 1;
+      let id = `m-${Date.now()}-${runtimeMonsterSequence}-${Math.random().toString(36).substr(2, 5)}`;
+      while (state.combatState.monsters.some(m => m.id === id)) {
+        runtimeMonsterSequence += 1;
+        id = `m-${Date.now()}-${runtimeMonsterSequence}-${Math.random().toString(36).substr(2, 5)}`;
+      }
+      targetMonsterId = id;
+
+      let x = targetX ?? 8;
+      let y = targetY ?? 2;
+
+      if (targetX === undefined || targetY === undefined) {
+        // Find an empty spot (excluding both other monsters and player characters)
+        const occupiedPositions = new Set();
+        state.combatState.monsters.forEach(m => occupiedPositions.add(`${m.x},${m.y}`));
+
+        const pcPositions = state.combatState.pcPositions || {};
+        Object.values(pcPositions).forEach((p: any) => {
+          if (p && typeof p === 'object' && 'x' in p && 'y' in p) {
+            occupiedPositions.add(`${p.x},${p.y}`);
+          }
+        });
+        if (state.combatState.playerPos) {
+          occupiedPositions.add(`${state.combatState.playerPos.x},${state.combatState.playerPos.y}`);
         }
+
+        while (occupiedPositions.has(`${x},${y}`)) {
+          y++;
+          if (y > 6) { y = 2; x++; }
+        }
+      }
+
+      const isAlly = Boolean(monster.isAlly);
+      const isEncounterRunning = state.combatState.initiativeOrder.length > 0 || isStartingCombat;
+      const resolvedHp = monster.hp ?? monster.hit_points ?? 10;
+      const resolvedMaxHp = monster.maxHp ?? monster.hit_points ?? monster.hp ?? 10;
+
+      const newMonster: CombatMonster = {
+        id,
+        index: monster.index || undefined,
+        name: monster.name,
+        type: monster.type || 'monster',
+        size: monster.size || 'Medium',
+        hp: resolvedHp,
+        maxHp: resolvedMaxHp,
+        x,
+        y,
+        imageUrl: (monster.image && (monster.image.includes('/tokens/') || monster.image.includes('/enemies/tokens/'))) ? monster.image : (monster.imageUrl || monster.image),
+        awareness: !isAlly && isEncounterRunning ? 'combat' : (monster.awareness || 'idle'),
+        viewDirection: 3,
+        perception: monster.senses?.passive_perception || 10,
+        speed: monster.speed?.walk ? parseInt(monster.speed.walk) / 5 : 6,
+        stats: {
+          str: monster.strength ?? monster.stats?.str ?? 10,
+          dex: monster.dexterity ?? monster.stats?.dex ?? 10,
+          con: monster.constitution ?? monster.stats?.con ?? 10,
+          int: monster.intelligence ?? monster.stats?.int ?? 10,
+          wis: monster.wisdom ?? monster.stats?.wis ?? 10,
+          cha: monster.charisma ?? monster.stats?.cha ?? 10
+        },
+        armor_class: monster.armor_class,
+        isAlly,
+        xp: monster.xp || 0,
+        actions: monster.actions || [],
+        special_abilities: monster.special_abilities || [],
+        knownSpells: monster.knownSpells || [],
+        preparedSpells: monster.preparedSpells || [],
+        spellSlots: monster.spellSlots || {},
+        spellcastingAbility: monster.spellcastingAbility
+      };
+
+      return {
+        combatState: {
+          ...state.combatState,
+          monsters: [...state.combatState.monsters, newMonster]
+        }
+      };
+    });
+
+    if (!targetMonsterId || isStartingCombat || isCompletingCombat) return;
+    if (pendingInitiativeMonsterIds.has(targetMonsterId)) return;
+
+    const currentState = get();
+    if (currentState.combatState.initiativeOrder.length === 0) return;
+
+    const combatant = currentState.combatState.monsters.find(m => m.id === targetMonsterId);
+    if (!isLivingMonster(combatant)) return;
+    if (currentState.combatState.initiativeOrder.some(entry => entry.id === targetMonsterId)) return;
+
+    const generationAtStart = encounterGeneration;
+    pendingInitiativeMonsterIds.add(targetMonsterId);
+    try {
+      const entry = await rollCombatMonsterInitiativeEntry(
+        combatant,
+        get().rollDiceBackground,
+        get().ruleset
+      );
+
+      set((latestState) => {
+        if (isCompletingCombat || generationAtStart !== encounterGeneration) {
+          return latestState;
+        }
+        const prevOrder = latestState.combatState.initiativeOrder;
+        if (prevOrder.length === 0) {
+          return latestState;
+        }
+        const liveMonster = latestState.combatState.monsters.find(m => m.id === targetMonsterId);
+        if (!isLivingMonster(liveMonster)) {
+          return latestState;
+        }
+        if (prevOrder.some(existing => existing.id === targetMonsterId)) {
+          return latestState;
+        }
+
+        const insertIndex = findRemainingTurnInsertIndex(
+          prevOrder,
+          latestState.combatState.activeTurnIndex,
+          entry.value
+        );
+        const nextOrder = [
+          ...prevOrder.slice(0, insertIndex),
+          entry,
+          ...prevOrder.slice(insertIndex)
+        ];
+
+        return {
+          combatState: {
+            ...latestState.combatState,
+            initiativeOrder: nextOrder,
+            monsters: liveMonster.isAlly || liveMonster.awareness === 'combat'
+              ? latestState.combatState.monsters
+              : latestState.combatState.monsters.map(m =>
+                  m.id === targetMonsterId ? { ...m, awareness: 'combat' as const } : m
+                )
+          }
+        };
       });
-      if (state.combatState.playerPos) {
-        occupiedPositions.add(`${state.combatState.playerPos.x},${state.combatState.playerPos.y}`);
-      }
-
-      while (occupiedPositions.has(`${x},${y}`)) {
-        y++;
-        if (y > 6) { y = 2; x++; }
-      }
+    } finally {
+      pendingInitiativeMonsterIds.delete(targetMonsterId);
     }
-
-    const newMonster: CombatMonster = {
-      id,
-      index: monster.index || undefined,
-      name: monster.name,
-      type: monster.type || 'monster',
-      size: monster.size || 'Medium',
-      hp: monster.hit_points || monster.hp || 10,
-      maxHp: monster.hit_points || monster.maxHp || monster.hp || 10,
-      x,
-      y,
-      imageUrl: (monster.image && (monster.image.includes('/tokens/') || monster.image.includes('/enemies/tokens/'))) ? monster.image : (monster.imageUrl || monster.image),
-      awareness: 'idle',
-      viewDirection: 3,
-      perception: monster.senses?.passive_perception || 10,
-      speed: monster.speed?.walk ? parseInt(monster.speed.walk) / 5 : 6,
-      stats: {
-        str: monster.strength || monster.stats?.str || 10,
-        dex: monster.dexterity || monster.stats?.dex || 10,
-        con: monster.constitution || monster.stats?.con || 10,
-        int: monster.intelligence || monster.stats?.int || 10,
-        wis: monster.wisdom || monster.stats?.wis || 10,
-        cha: monster.charisma || monster.stats?.cha || 10
-      },
-      armor_class: monster.armor_class,
-      isAlly: monster.isAlly || false,
-      xp: monster.xp || 0,
-      actions: monster.actions || [],
-      special_abilities: monster.special_abilities || [],
-      knownSpells: monster.knownSpells || [],
-      preparedSpells: monster.preparedSpells || [],
-      spellSlots: monster.spellSlots || {},
-      spellcastingAbility: monster.spellcastingAbility
-    };
-
-    return {
-      combatState: {
-        ...state.combatState,
-        monsters: [...state.combatState.monsters, newMonster]
-      }
-    };
-  }),
+  },
 
   spawnMonster: async (index, x, y) => {
     const { atlasService } = await import('../services/atlasService');
     const monsterData = await atlasService.loadEnemy(index);
     if (monsterData) {
-      get().addMonsterToCombat(monsterData, x, y);
+      await get().addMonsterToCombat(monsterData, x, y);
       get().addLog(`A ${monsterData.name} appears!`, 'warning');
     }
   },
@@ -617,6 +881,8 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     const { combatState, addLog, notify } = get();
     turnExecutionVersion += 1;
+    encounterGeneration += 1;
+    pendingInitiativeMonsterIds.clear();
     const totalXp = victory ? Math.max(0, Number(combatState.victoryXp) || 0) : 0;
 
     // Close the encounter synchronously before awaiting the XP transaction.
@@ -628,6 +894,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         activeTurnIndex: 0,
         activeConditions: {},
         activeAttack: null,
+        partySpawnPos: undefined,
         victoryXp: 0
       }
     }));
@@ -988,152 +1255,226 @@ export const useGameStore = create<GameState>((set, get) => ({
     }, 600);
   },
 
-  startCombat: async () => {
+  loadCombatMap: async (representation) => {
+    turnExecutionVersion += 1;
+    const loadGeneration = ++encounterGeneration;
+    pendingInitiativeMonsterIds.clear();
+
+    const uiState = useUIStore.getState();
+    uiState.setIsTargeting(false);
+    uiState.setTargetingAction(null);
+    uiState.setCombatActionCategory(null);
+
+    const activeCharId = useCharacterStore.getState().activeCharacterId;
+    const initialSpawnPos = clampGridCoordinate(representation.partySpawnPos, representation.grid);
+
+    set((state) => ({
+      combatState: {
+        ...state.combatState,
+        grid: representation.grid,
+        monsters: representation.monsters,
+        combatMapBackground: representation.background,
+        walls: representation.walls,
+        playerPos: initialSpawnPos,
+        partySpawnPos: initialSpawnPos,
+        pcPositions: activeCharId
+          ? { [activeCharId]: { x: initialSpawnPos.x, y: initialSpawnPos.y, rotation: 0 } }
+          : {},
+        initiativeOrder: [],
+        activeTurnIndex: 0,
+        activeConditions: {},
+        activeAttack: null,
+        victoryXp: 0
+      }
+    }));
+
+    if (useUIStore.getState().gameMode === 'combat') {
+      if (activeStartCombatPromise) {
+        await activeStartCombatPromise;
+      }
+      if (
+        loadGeneration === encounterGeneration &&
+        !isCompletingCombat &&
+        useUIStore.getState().gameMode === 'combat'
+      ) {
+        await get().startCombat({ partySpawnPos: initialSpawnPos });
+      }
+    }
+  },
+
+  startCombat: async (options) => {
     if (isStartingCombat) return;
     isStartingCombat = true;
-    try {
-      const { combatState, addLog } = get();
-      const charStore = useCharacterStore.getState();
-      const isExistingEncounter = useUIStore.getState().gameMode === 'combat';
-      if (!isExistingEncounter) {
-        get().clearLogs();
-        get().clearRoll();
-      }
-      const activeParty = charStore.characters.filter((c: any) => c && c.name !== 'Empty Slot' && (!c.isNpc || c.isRecruitable));
+    const startGeneration = ++encounterGeneration;
 
-      if (activeParty.length === 0) {
-        addLog("Cannot start combat without active party members!", "error");
-        return;
-      }
+    const runStartCombat = async () => {
+      try {
+        const { combatState, addLog } = get();
+        const charStore = useCharacterStore.getState();
+        const isExistingEncounter = useUIStore.getState().gameMode === 'combat';
+        if (!isExistingEncounter) {
+          get().clearLogs();
+          get().clearRoll();
+        }
+        const activeParty = charStore.characters.filter((c: any) => c && c.name !== 'Empty Slot' && (!c.isNpc || c.isRecruitable));
 
-      // Initialize individual PC positions (ensuring no overlaps with pre-existing monsters)
-      const initialPcPositions: Record<string, { x: number; y: number; rotation: number }> = {};
-      activeParty.forEach((c: any, index: number) => {
-        let x = 2 + Math.floor(index / 3);
-        let y = 2 + (index % 3);
-
-        const occupiedPositions = new Set();
-        combatState.monsters.forEach(m => occupiedPositions.add(`${m.x},${m.y}`));
-        Object.values(initialPcPositions).forEach(pos => occupiedPositions.add(`${pos.x},${pos.y}`));
-
-        while (occupiedPositions.has(`${x},${y}`)) {
-          y++;
-          if (y > 6) { y = 2; x++; }
+        if (activeParty.length === 0) {
+          addLog("Cannot start combat without active party members!", "error");
+          return;
         }
 
-        initialPcPositions[c.id] = { x, y, rotation: 0 };
-      });
+        // Preserve authored BattleMap partySpawnPos when present; otherwise stage at default { x: 2, y: 2 }.
+        const effectiveSpawnPos = options?.partySpawnPos ?? combatState.partySpawnPos;
+        const { pcPositions: initialPcPositions, leadCharacterId } = resolvePartyStartPositions(
+          activeParty,
+          combatState.monsters,
+          combatState.grid,
+          effectiveSpawnPos,
+          charStore.activeCharacterId
+        );
 
-      // Resolve initiative through the canonical dice service so the displayed
-      // d20 values and the initiative order always share the same results.
-      const initiativeEntries = await Promise.all([
-        ...activeParty.map(async (character: any) => {
-          const dexterityModifier = Math.floor(((character.stats?.dex || 10) - 10) / 2);
-          const roll = await get().rollDiceBackground(
-            `1d20${dexterityModifier >= 0 ? '+' : ''}${dexterityModifier}`,
-            `Initiative: ${character.name}`,
-            {
-              actionId: 'initiative',
-              actorId: String(character.id),
-              actorName: character.name,
-              sourceSystem: 'initiative',
-              ruleset: get().ruleset
+        const partyIds = new Set(activeParty.map((c: any) => String(c.id)));
+        const livingInitialMonsters = combatState.monsters.filter(isLivingMonster);
+
+        // Resolve initiative through the canonical dice service so the displayed
+        // d20 values and the initiative order always share the same results.
+        const initialEntries = await Promise.all([
+          ...activeParty.map(async (character: any) => {
+            const dexterityModifier = getDexterityModifier(character.stats?.dex);
+            const roll = await get().rollDiceBackground(
+              `1d20${dexterityModifier >= 0 ? '+' : ''}${dexterityModifier}`,
+              `Initiative: ${character.name}`,
+              {
+                actionId: 'initiative',
+                actorId: String(character.id),
+                actorName: character.name,
+                sourceSystem: 'initiative',
+                ruleset: get().ruleset
+              }
+            );
+
+            return {
+              id: character.id,
+              name: character.name,
+              value: roll.total,
+              isPlayer: true,
+              isAlly: false
+            };
+          }),
+          ...livingInitialMonsters.map(monster =>
+            rollCombatMonsterInitiativeEntry(monster, get().rollDiceBackground, get().ruleset)
+          )
+        ]);
+
+        if (isCompletingCombat || startGeneration !== encounterGeneration) return;
+
+        // Reconcile monsters added or removed while initiative rolls were awaited.
+        const entryById = new Map<string, InitiativeEntry>();
+        initialEntries.forEach((entry) => {
+          if (!entryById.has(entry.id)) {
+            entryById.set(entry.id, entry);
+          }
+        });
+
+        while (true) {
+          if (isCompletingCombat || startGeneration !== encounterGeneration) return;
+          const liveLivingMonsters = get().combatState.monsters.filter(isLivingMonster);
+          const liveMonsterIds = new Set(liveLivingMonsters.map(m => m.id));
+
+          for (const existingId of Array.from(entryById.keys())) {
+            if (!partyIds.has(String(existingId)) && !liveMonsterIds.has(existingId)) {
+              entryById.delete(existingId);
             }
-          );
+          }
 
-          return {
-            id: character.id,
-            name: character.name,
-            value: roll.total,
-            isPlayer: true,
-            isAlly: false
-          };
-        }),
-        ...combatState.monsters.map(async monster => {
-          const dexterityModifier = monster.stats?.dex
-            ? Math.floor((monster.stats.dex - 10) / 2)
-            : 0;
-          const roll = await get().rollDiceBackground(
-            `1d20${dexterityModifier >= 0 ? '+' : ''}${dexterityModifier}`,
-            `Initiative: ${monster.name}`,
-            {
-              actionId: 'initiative',
-              actorId: String(monster.id),
-              actorName: monster.name,
-              sourceSystem: 'initiative',
-              ruleset: get().ruleset
+          const missingMonsters = liveLivingMonsters.filter(m => !entryById.has(m.id));
+          if (missingMonsters.length === 0) break;
+
+          const extraEntries = await Promise.all(
+            missingMonsters.map(monster =>
+              rollCombatMonsterInitiativeEntry(monster, get().rollDiceBackground, get().ruleset)
+            )
+          );
+          if (isCompletingCombat || startGeneration !== encounterGeneration) return;
+          extraEntries.forEach((entry) => {
+            if (!entryById.has(entry.id)) {
+              entryById.set(entry.id, entry);
             }
-          );
-
-          return {
-            id: monster.id,
-            name: monster.name,
-            value: roll.total,
-            isPlayer: monster.isAlly || false,
-            isAlly: monster.isAlly || false
-          };
-        })
-      ]);
-
-      const order = initiativeEntries.sort((a, b) => b.value - a.value);
-
-      // Reset action economy for everyone at combat start
-      activeParty.forEach((c: any) => {
-        charStore.restoreActionEconomy(c.id, true);
-      });
-
-      // Set first actor active at Round 1 start
-      const firstActor = order[0];
-      if (firstActor && firstActor.isPlayer) {
-        charStore.setActiveCharacter(firstActor.id);
-        charStore.restoreActionEconomy(firstActor.id, false);
-      }
-
-      if (firstActor) {
-        addLog(`Encounter started! Round 1 - Turn begins: ${firstActor.name}`, firstActor.isPlayer || firstActor.isAlly ? 'success' : 'warning');
-        if (!isExistingEncounter) {
-          get().notify({
-            title: 'Encounter started',
-            message: `${order.length} combatants entered initiative.`,
-            type: 'info'
           });
         }
-      }
 
-      // Starting or rerolling initiative invalidates pending combat selections and callbacks.
-      turnExecutionVersion += 1;
-      const uiState = useUIStore.getState();
-      uiState.setIsTargeting(false);
-      uiState.setTargetingAction(null);
-      uiState.setCombatActionCategory(null);
-      set((state) => ({
-        combatState: {
-          ...state.combatState,
-          initiativeOrder: order,
-          activeTurnIndex: 0,
-          victoryXp: isExistingEncounter ? state.combatState.victoryXp : 0,
-          pcPositions: initialPcPositions,
-          playerPos: initialPcPositions[activeParty[0]?.id] || { x: 2, y: 2 },
-          monsters: state.combatState.monsters.map(m => m.isAlly ? m : { ...m, awareness: 'combat' as const })
+        const order = Array.from(entryById.values()).sort((a, b) => b.value - a.value);
+
+        // Reset action economy for everyone at combat start
+        activeParty.forEach((c: any) => {
+          charStore.restoreActionEconomy(c.id, true);
+        });
+
+        // Set first actor active at Round 1 start
+        const firstActor = order[0];
+        if (firstActor && firstActor.isPlayer) {
+          charStore.setActiveCharacter(firstActor.id);
+          charStore.restoreActionEconomy(firstActor.id, false);
         }
-      }));
 
-      // Ensure active encounter gameMode is set to 'combat' after initiative order is stored
-      if (useUIStore.getState().gameMode !== 'combat') {
-        useUIStore.getState().setGameMode('combat');
-      }
-
-      // If first actor is a hostile monster, immediately kick off their turn execution!
-      if (firstActor) {
-        const firstMonster = combatState.monsters.find(m => m.id === firstActor.id);
-        const isHostileMonster = !firstActor.isPlayer && (!firstMonster || !firstMonster.isAlly);
-        if (isHostileMonster) {
-          get().executeMonsterTurn(firstActor.id);
+        if (firstActor) {
+          addLog(`Encounter started! Round 1 - Turn begins: ${firstActor.name}`, firstActor.isPlayer || firstActor.isAlly ? 'success' : 'warning');
+          if (!isExistingEncounter) {
+            get().notify({
+              title: 'Encounter started',
+              message: `${order.length} combatants entered initiative.`,
+              type: 'info'
+            });
+          }
         }
+
+        // Starting or rerolling initiative invalidates pending combat selections and callbacks.
+        turnExecutionVersion += 1;
+        const uiState = useUIStore.getState();
+        uiState.setIsTargeting(false);
+        uiState.setTargetingAction(null);
+        uiState.setCombatActionCategory(null);
+        const currentActiveCharId = useCharacterStore.getState().activeCharacterId;
+        const resolvedPlayerCoord =
+          initialPcPositions[currentActiveCharId] ||
+          (leadCharacterId ? initialPcPositions[leadCharacterId] : undefined) ||
+          initialPcPositions[activeParty[0]?.id] ||
+          (effectiveSpawnPos ? clampGridCoordinate(effectiveSpawnPos, combatState.grid) : { x: 2, y: 2 });
+
+        set((state) => ({
+          combatState: {
+            ...state.combatState,
+            initiativeOrder: order,
+            activeTurnIndex: 0,
+            victoryXp: isExistingEncounter ? state.combatState.victoryXp : 0,
+            partySpawnPos: effectiveSpawnPos,
+            pcPositions: initialPcPositions,
+            playerPos: { x: resolvedPlayerCoord.x, y: resolvedPlayerCoord.y },
+            monsters: state.combatState.monsters.map(m => m.isAlly ? m : { ...m, awareness: 'combat' as const })
+          }
+        }));
+
+        // Ensure active encounter gameMode is set to 'combat' after initiative order is stored
+        if (useUIStore.getState().gameMode !== 'combat') {
+          useUIStore.getState().setGameMode('combat');
+        }
+
+        // If first actor is a hostile monster, immediately kick off their turn execution!
+        if (firstActor) {
+          const firstMonster = get().combatState.monsters.find(m => m.id === firstActor.id);
+          const isHostileMonster = !firstActor.isPlayer && (!firstMonster || !firstMonster.isAlly);
+          if (isHostileMonster) {
+            get().executeMonsterTurn(firstActor.id);
+          }
+        }
+      } finally {
+        isStartingCombat = false;
+        activeStartCombatPromise = null;
       }
-    } finally {
-      isStartingCombat = false;
-    }
+    };
+
+    activeStartCombatPromise = runStartCombat();
+    await activeStartCombatPromise;
   },
 
   resolveCombatAction: async (actor, target, action, suppliedTurnContext) => {

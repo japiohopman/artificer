@@ -81,8 +81,10 @@ export function battleMapToCombatGrid(map: BattleMap): CombatGridRepresentation 
         if (!partySpawnPos) {
           partySpawnPos = { x: t.x, y: t.y };
         }
-        if (t.type === 'player') continue; // Player spawn tokens define entry point, not active CombatMonster entities
       }
+
+      // Player and marker tokens define map points, not active CombatMonster entities.
+      if (t.type === 'player' || t.type === 'marker') continue;
 
       const isAlly = t.type === 'npc';
       const foundMonster = monstersList.find(m => m.index === t.index || m.name.toLowerCase() === t.name.toLowerCase()) as any;
