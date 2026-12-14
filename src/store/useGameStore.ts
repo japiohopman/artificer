@@ -580,12 +580,12 @@ export const useGameStore = create<GameState>((set, get) => ({
         perception: monster.senses?.passive_perception || 10,
         speed: monster.speed?.walk ? parseInt(monster.speed.walk) / 5 : 6,
         stats: {
-          str: monster.stats?.str ?? monster.strength ?? 10,
-          dex: monster.stats?.dex ?? monster.dexterity ?? 10,
-          con: monster.stats?.con ?? monster.constitution ?? 10,
-          int: monster.stats?.int ?? monster.intelligence ?? 10,
-          wis: monster.stats?.wis ?? monster.wisdom ?? 10,
-          cha: monster.stats?.cha ?? monster.charisma ?? 10
+          str: monster.strength ?? monster.stats?.str ?? 10,
+          dex: monster.dexterity ?? monster.stats?.dex ?? 10,
+          con: monster.constitution ?? monster.stats?.con ?? 10,
+          int: monster.intelligence ?? monster.stats?.int ?? 10,
+          wis: monster.wisdom ?? monster.stats?.wis ?? 10,
+          cha: monster.charisma ?? monster.stats?.cha ?? 10
         },
         armor_class: monster.armor_class,
         isAlly,
