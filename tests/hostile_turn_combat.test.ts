@@ -1543,7 +1543,10 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
           grid: createGrid(),
           walls: [],
           playerPos: { x: 0, y: 0 },
-          pcPositions: { 'char-hero': { x: 0, y: 0, rotation: 0 } },
+          pcPositions: {
+            'char-hero': { x: 0, y: 0, rotation: 0 },
+            [allyId]: { x: 0, y: 0, rotation: 0 }
+          },
           monsters: [
             {
               id: hostileId,

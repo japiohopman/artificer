@@ -74,6 +74,9 @@ describe('Combat HUD layout contract (#420)', () => {
 
     expect(store).toContain('isCombatOnlyAlly');
     expect(store).toContain('cleanupCombatOnlyAllyCharacters');
+    expect(store).toContain('const currentPos = alliedCombatant');
+    expect(store).toContain('const encounterAllyToken = pc.isCombatOnlyAlly');
+    expect(store).toContain('const actorPosition = alliedActorCombatant');
     expect(grid).toContain('activeTurnActor?.isAlly');
     expect(grid).toContain('!char.isCombatOnlyAlly');
     expect(panel).toContain('characters.find(character => character.id === activeTurnActor.id)');

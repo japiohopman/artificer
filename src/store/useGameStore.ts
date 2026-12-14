@@ -603,8 +603,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   setPlayerPos: (x, y, pcId) => set((state) => {
     const id = pcId || state.activeCharacterId;
     const alliedCombatant = state.combatState.monsters.find(monster => monster.id === id && monster.isAlly);
-    const currentPos = state.combatState.pcPositions?.[id] ||
-      (alliedCombatant ? { x: alliedCombatant.x, y: alliedCombatant.y } : state.combatState.playerPos);
+    const currentPos = alliedCombatant
+      ? { x: alliedCombatant.x, y: alliedCombatant.y }
+      : (state.combatState.pcPositions?.[id] || state.combatState.playerPos);
     const dx = x - currentPos.x;
     const dy = y - currentPos.y;
     let rotation = (currentPos as any).rotation || 0;
@@ -1113,11 +1114,9 @@ export const useGameStore = create<GameState>((set, get) => ({
         const encounterAllyToken = pc.isCombatOnlyAlly
           ? currentCombatState.monsters.find(monster => monster.id === pc.id && monster.isAlly)
           : undefined;
-        const pos = pcPositions[pc.id] || (
-          encounterAllyToken
-            ? { x: encounterAllyToken.x, y: encounterAllyToken.y }
-            : playerPos
-        );
+        const pos = encounterAllyToken
+          ? { x: encounterAllyToken.x, y: encounterAllyToken.y }
+          : (pcPositions[pc.id] || playerPos);
         const dist = getDistance(updatedMonster, pos);
         if (dist < minDistance) {
           minDistance = dist;
@@ -1589,11 +1588,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       const alliedActorCombatant = currentCombatState.monsters.find(
         monster => monster.id === actor.id && monster.isAlly
       );
-      const actorPosition = currentCombatState.pcPositions?.[actor.id] || (
-        alliedActorCombatant
-          ? { x: alliedActorCombatant.x, y: alliedActorCombatant.y }
-          : currentCombatState.playerPos
-      );
+      const actorPosition = alliedActorCombatant
+        ? { x: alliedActorCombatant.x, y: alliedActorCombatant.y }
+        : (currentCombatState.pcPositions?.[actor.id] || currentCombatState.playerPos);
       const targetFootprint = targetCombatant.size === 'Large' ? 2 : 1;
       const attackRange = typeof action.range === 'number' && Number.isFinite(action.range)
         ? Math.max(0, action.range)
@@ -1640,21 +1637,31 @@ export const useGameStore = create<GameState>((set, get) => ({
       target = targetCombatant;
     }
 
-    // Rotate actor to face target
+    // Rotate actor to face target using live allied-token coordinates when applicable.
     const { combatState } = get();
-    const actorX = actor.id === 'player' || combatState.pcPositions?.[actor.id]
-      ? (combatState.pcPositions?.[actor.id]?.x ?? combatState.playerPos.x)
-      : actor.x;
-    const actorY = actor.id === 'player' || combatState.pcPositions?.[actor.id]
-      ? (combatState.pcPositions?.[actor.id]?.y ?? combatState.playerPos.y)
-      : actor.y;
+    const actingAllyToken = combatState.monsters.find(monster => monster.id === actor.id && monster.isAlly);
+    const targetAllyToken = combatState.monsters.find(monster => monster.id === target.id && monster.isAlly);
+    const actorX = actingAllyToken?.x ?? (
+      actor.id === 'player' || combatState.pcPositions?.[actor.id]
+        ? (combatState.pcPositions?.[actor.id]?.x ?? combatState.playerPos.x)
+        : actor.x
+    );
+    const actorY = actingAllyToken?.y ?? (
+      actor.id === 'player' || combatState.pcPositions?.[actor.id]
+        ? (combatState.pcPositions?.[actor.id]?.y ?? combatState.playerPos.y)
+        : actor.y
+    );
 
-    const targetX = target.id === 'player' || combatState.pcPositions?.[target.id]
-      ? (combatState.pcPositions?.[target.id]?.x ?? combatState.playerPos.x)
-      : target.x;
-    const targetY = target.id === 'player' || combatState.pcPositions?.[target.id]
-      ? (combatState.pcPositions?.[target.id]?.y ?? combatState.playerPos.y)
-      : target.y;
+    const targetX = targetAllyToken?.x ?? (
+      target.id === 'player' || combatState.pcPositions?.[target.id]
+        ? (combatState.pcPositions?.[target.id]?.x ?? combatState.playerPos.x)
+        : target.x
+    );
+    const targetY = targetAllyToken?.y ?? (
+      target.id === 'player' || combatState.pcPositions?.[target.id]
+        ? (combatState.pcPositions?.[target.id]?.y ?? combatState.playerPos.y)
+        : target.y
+    );
 
     const svgPath = getAttackSvgPath(action.name || '');
     set(state => ({
@@ -1682,7 +1689,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     const dy = targetY - actorY;
     if (dx !== 0 || dy !== 0) {
       const rot = Math.atan2(-dx, dy) * (180 / Math.PI);
-      if (actor.id === 'player' || combatState.pcPositions?.[actor.id]) {
+      if (!actingAllyToken && (actor.id === 'player' || combatState.pcPositions?.[actor.id])) {
         set((state) => ({
           combatState: {
             ...state.combatState,
