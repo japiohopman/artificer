@@ -1288,7 +1288,8 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
       const loadEnemySpy = spyOn(atlasService, 'loadEnemy').mockResolvedValueOnce({
         ...orcData,
         name: 'Spawned Orc',
-        dexterity: 8
+        dexterity: 8,
+        stats: { ...orcData.stats, dex: 8 }
       });
 
       try {
