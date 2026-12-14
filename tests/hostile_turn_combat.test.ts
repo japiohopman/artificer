@@ -1581,11 +1581,20 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
     });
 
     it('cleans encounter-only ally records on token removal and map replacement without removing persistent recruits', async () => {
+      const persistentRecruitData = JSON.parse(readFileSync(
+        join(process.cwd(), 'public/assets/atlas/characters/recruit_npc/kfzBL0q1Y7LgGs2x.json'),
+        'utf-8'
+      ));
       const persistentRecruit = {
-        ...makeHero('persistent-recruit', 'Persistent Recruit', 13),
+        ...persistentRecruitData,
+        id: 'persistent-recruit',
         isNpc: true,
         isRecruitable: true
       };
+      installDeterministicInitiativeRoller({
+        Phelaia: 20,
+        [persistentRecruit.name]: 10
+      });
       const removedAllyId = 'combat-only-removed-ally';
       const removedAlly = {
         ...makeHero(removedAllyId, 'Temporary Ally', 14),
