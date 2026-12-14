@@ -83,6 +83,9 @@ Fog of War has both an authoring concern (map layer) and a runtime concern (what
 
 Combat uses an initiative order and active-turn concept. Initiative is a runtime combat concern and should not be stored as editor state.
 
+- **Pre-combat vs. mid-combat enrollment:** Combatants added before `startCombat()` remain queued in `combatState.monsters` and enter `initiativeOrder` when `startCombat()` rolls initiative. Living combatants added via `addMonsterToCombat()` or `spawnMonster()` while an encounter is already active roll initiative through the same canonical `1d20 + Dexterity modifier` path and are inserted strictly into the remaining turn slice (after `activeTurnIndex`) without interrupting the current actor or invalidating pending turn callbacks.
+- **Encounter replacement (`loadCombatMap`):** Replacing the combat map (such as via `CombatTester.handleLoadCustomMap`) clears stale `initiativeOrder`, `activeTurnIndex`, `activeConditions`, and `victoryXp`, invalidates pending turn callbacks, and re-initializes initiative if combat mode is already active.
+
 Future work includes stricter action/turn validation and richer combatant state.
 
 ## Combat state

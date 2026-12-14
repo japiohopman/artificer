@@ -98,22 +98,14 @@ export const CombatTester: React.FC = () => {
 
       const spawnPos = runtimeRep.partySpawnPos;
 
-      // Apply the returned representation directly to combatState
-      useGameStore.setState((state) => ({
-        combatState: {
-          ...state.combatState,
-          grid: runtimeRep.grid,
-          monsters: runtimeRep.monsters,
-          combatMapBackground: runtimeRep.background,
-          walls: runtimeRep.walls,
-          playerPos: spawnPos
-        }
-      }));
-
-      const activeCharId = useCharacterStore.getState().activeCharacterId;
-      if (activeCharId) {
-        useGameStore.getState().setPlayerPos(spawnPos.x, spawnPos.y, activeCharId);
-      }
+      // Apply the returned representation through the canonical store encounter loader
+      await useGameStore.getState().loadCombatMap({
+        grid: runtimeRep.grid,
+        monsters: runtimeRep.monsters,
+        background: runtimeRep.background,
+        walls: runtimeRep.walls,
+        partySpawnPos: spawnPos
+      });
 
       setSelectedCustomMapId(mapId);
       addLog(`Loaded Battle Map: ${battleMap.name || mapId}`, 'success');
@@ -140,7 +132,7 @@ export const CombatTester: React.FC = () => {
     try {
       const data = await fetchMonsterData(index);
       if (data) {
-        addMonsterToCombat(data);
+        await addMonsterToCombat(data);
         addLog(`Added ${data.name} to tactical combat`, 'info');
         playSuccessSound();
       }
@@ -157,7 +149,7 @@ export const CombatTester: React.FC = () => {
       const data = await fetchRecruitNPCData(index);
       if (data) {
         // Treat as allied summon/combatant on the board
-        addMonsterToCombat({
+        await addMonsterToCombat({
           ...data,
           isAlly: true,
           imageUrl: data.avatarUrl || data.imageUrl
