@@ -668,10 +668,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         return state;
       }
 
-      let id = monster?.isCombatOnlyAlly === true &&
-        typeof monster.id === 'string' && monster.id.trim()
-        ? monster.id
-        : '';
+      let id = typeof monster?.id === 'string' && monster.id.trim() ? monster.id : '';
       if (!id) {
         runtimeMonsterSequence += 1;
         id = `m-${Date.now()}-${runtimeMonsterSequence}-${Math.random().toString(36).substr(2, 5)}`;
@@ -1110,14 +1107,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       let targetPcPos = playerPos;
 
       activeParty.forEach(pc => {
-        const encounterAllyToken = pc.isCombatOnlyAlly
-          ? currentCombatState.monsters.find(monster => monster.id === pc.id && monster.isAlly)
-          : undefined;
-        const pos = pcPositions[pc.id] || (
-          encounterAllyToken
-            ? { x: encounterAllyToken.x, y: encounterAllyToken.y }
-            : playerPos
-        );
+        const pos = pcPositions[pc.id] || playerPos;
         const dist = getDistance(updatedMonster, pos);
         if (dist < minDistance) {
           minDistance = dist;

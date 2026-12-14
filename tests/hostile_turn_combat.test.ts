@@ -1594,7 +1594,7 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
         isCombatOnlyAlly: true
       };
       useCharacterStore.setState({
-        activeCharacterId: 'char-hero',
+        activeCharacterId: removedAllyId,
         characters: [makeHero(), persistentRecruit, removedAlly]
       });
       useUIStore.setState({ gameMode: 'combat' });
@@ -1616,13 +1616,14 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
             { id: 'char-hero', name: 'Phelaia', value: 15, isPlayer: true, isAlly: false },
             { id: removedAllyId, name: 'Temporary Ally', value: 12, isPlayer: true, isAlly: true }
           ],
-          activeTurnIndex: 0
+          activeTurnIndex: 1
         }
       }));
 
       useGameStore.getState().removeMonsterFromCombat(removedAllyId);
       expect(useCharacterStore.getState().characters.some(character => character.id === removedAllyId)).toBe(false);
       expect(useCharacterStore.getState().characters.some(character => character.id === 'persistent-recruit')).toBe(true);
+      expect(useCharacterStore.getState().activeCharacterId).toBe('char-hero');
 
       const replacementAllyId = 'combat-only-map-replacement-ally';
       useCharacterStore.getState().addCharacter({
@@ -1645,6 +1646,7 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
       expect(remainingCharacters.some(character => character.id === replacementAllyId)).toBe(false);
       expect(remainingCharacters.some(character => character.id === 'persistent-recruit')).toBe(true);
       expect(remainingCharacters.some(character => character.id === 'char-hero')).toBe(true);
+      expect(useGameStore.getState().combatState.initiativeOrder.some(entry => entry.id === 'persistent-recruit')).toBe(true);
     });
 
     it('prevents duplicate initiative entries across re-adds, concurrent spawns, dead actors, and in-flight startCombat', async () => {
