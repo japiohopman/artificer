@@ -7,6 +7,9 @@ import {
 } from '../src/components/devkit/BattleMapEditor/persistence/battleMapToCombatGrid';
 import { fetchMonsterData } from '../src/services/storageService';
 import { useAtlasStore } from '../src/store/useAtlasStore';
+import { useGameStore } from '../src/store/useGameStore';
+import { useEditorStore } from '../src/components/devkit/BattleMapEditor/state/editorStore';
+import { placeSelectedTokenAt } from '../src/components/devkit/BattleMapEditor/tools/toolHandlers';
 
 type Ruleset = '2014' | '2024';
 
@@ -276,6 +279,46 @@ describe('BattleMap canonical Atlas hydration (#436)', () => {
     expect(calls).toBe(1);
     expect(result.monsters.map(monster => monster.id)).toEqual(['goblin-a', 'goblin-b']);
     expect(result.monsters.map(monster => [monster.x, monster.y])).toEqual([[2, 3], [7, 6]]);
+  });
+
+  it('persists the selected canonical Atlas index and token artwork when placing a new map token', () => {
+    const previousAtlasState = useAtlasStore.getState();
+    const previousEditorState = useEditorStore.getState();
+    const previousGameState = useGameStore.getState();
+
+    try {
+      useGameStore.setState({ ruleset: '2014' });
+      useAtlasStore.setState({
+        monstersList: [{
+          name: 'goblin',
+          index: goblinIndex,
+          type: 'humanoid',
+          size: 'Small',
+          image: '/assets/atlas/enemies/tokens/humanoid/Goblin.webp',
+          imageUrl: '/assets/atlas/enemies/images/goblin.webp'
+        }],
+        monstersListRuleset: '2014'
+      });
+      useEditorStore.setState({
+        map: { ...previousEditorState.map, tokens: [] },
+        selectedStampIndex: goblinIndex,
+        selectedStampCategory: 'Tokens'
+      });
+
+      placeSelectedTokenAt(4, 5);
+      const token = useEditorStore.getState().map.tokens[0];
+
+      expect(token.index).toBe(goblinIndex);
+      expect(token.name).toBe('goblin');
+      expect(token.type).toBe('enemy');
+      expect(token.x).toBe(4);
+      expect(token.y).toBe(5);
+      expect(token.imageUrl).toBe('/assets/atlas/enemies/tokens/humanoid/Goblin.webp');
+    } finally {
+      useAtlasStore.setState(previousAtlasState);
+      useEditorStore.setState(previousEditorState);
+      useGameStore.setState(previousGameState);
+    }
   });
 
   it('requires supplied hydrated records at the pure adapter boundary', () => {

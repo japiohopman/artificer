@@ -1,5 +1,6 @@
 import { useEditorStore } from '../state/editorStore';
 import { useAtlasStore } from '../../../../store/useAtlasStore';
+import { useGameStore } from '../../../../store/useGameStore';
 import { findWallAt, findObjectAt, findTokenAt } from '../geometry/hitTesting';
 import { ToolContext } from './toolDispatcher';
 
@@ -156,7 +157,13 @@ export const placeSelectedTokenAt = (x: number, y: number) => {
   }
 
   // Atlas selection is an index, never a display-name or hardcoded token label.
-  const monster = useAtlasStore.getState().monstersList.find(entry => entry.index === selectedStampIndex);
+  const atlasState = useAtlasStore.getState();
+  const activeRuleset = useGameStore.getState().ruleset || '2014';
+  if (atlasState.monstersListRuleset !== activeRuleset) {
+    console.error('Cannot place BattleMap token: the ' + activeRuleset + ' Atlas list is still loading.');
+    return;
+  }
+  const monster = atlasState.monstersList.find(entry => entry.index === selectedStampIndex);
   if (!monster) {
     console.error('Cannot place BattleMap token: no active-ruleset Atlas entry for index "' + selectedStampIndex + '".');
     return;

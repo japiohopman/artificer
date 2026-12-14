@@ -124,6 +124,7 @@ describe('Combat Integration v1 — BattleMap -> CombatGrid Adapter Unit Tests',
           {
             id: 'npc-ally-1',
             name: 'Scout Ally',
+            index: 'tjwqogi3a4ual7lc',
             type: 'npc' as const,
             x: 6,
             y: 7,

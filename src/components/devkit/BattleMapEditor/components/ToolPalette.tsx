@@ -38,10 +38,11 @@ export const ToolPalette: React.FC = () => {
   const backgroundFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    setSelectedStamp(null, 'Tokens');
     if (monstersListRuleset !== ruleset) {
       void loadList('enemies', ruleset);
     }
-  }, [monstersListRuleset, ruleset, loadList]);
+  }, [monstersListRuleset, ruleset, loadList, setSelectedStamp]);
 
   const fetchTerrainImages = async () => {
     try {
