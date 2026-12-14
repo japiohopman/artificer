@@ -1281,7 +1281,8 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
       await useGameStore.getState().addMonsterToCombat({
         ...goblinData,
         name: 'Late Goblin',
-        dexterity: 16
+        dexterity: 16,
+        stats: { ...goblinData.stats, dex: 16 }
       }, 6, 2);
 
       const loadEnemySpy = spyOn(atlasService, 'loadEnemy').mockResolvedValueOnce({
