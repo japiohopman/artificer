@@ -19,7 +19,9 @@ const adultBlackDragon2024Index = 'mmadultblackdrag';
 
 const readRecord = (ruleset: Ruleset, index: string) => {
   const relativePath = ruleset === '2014'
-    ? 'public/assets/atlas/enemies/json/14/humanoid/tjwqogi3a4ual7lc.json'
+    ? (index === oldAdultBlackDragonIndex
+      ? 'public/assets/atlas/enemies/json/14/dragon/m4ex4mu5ihcr3tmf.json'
+      : 'public/assets/atlas/enemies/json/14/humanoid/tjwqogi3a4ual7lc.json')
     : 'public/assets/atlas/enemies/json/24/dragon/mmadultblackdrag.json';
   return JSON.parse(readFileSync(join(process.cwd(), relativePath), 'utf8'));
 };
@@ -154,7 +156,8 @@ describe('BattleMap canonical Atlas hydration (#436)', () => {
     expect(monster.actions).toEqual(canonical.actions);
     expect(monster.special_abilities).toEqual(canonical.special_abilities);
     expect(monster.tokenUrl).toBe('/assets/custom/goblin-token-override.webp');
-    expect(monster.imageUrl).toBe('/assets/atlas/enemies/images/goblin.webp');
+    expect(monster.imageUrl).toBe('/assets/custom/goblin-token-override.webp');
+    expect(monster.portraitUrl).toBe('/assets/atlas/enemies/images/goblin.webp');
   });
 
   it('fails explicitly when an Atlas index or full JSON file cannot be resolved', async () => {
@@ -209,6 +212,42 @@ describe('BattleMap canonical Atlas hydration (#436)', () => {
         createEntry('2014', 'second-goblin-id', 'goblin')
       ], {})
     )).rejects.toThrow(/matches 2 records/i);
+  });
+
+  it('hydrates same-named creatures independently from their canonical 2014 and 2024 Atlas records', async () => {
+    const calls: string[] = [];
+    const map14 = createMap([
+      { id: 'adult-dragon-14', name: 'Adult Black Dragon', index: oldAdultBlackDragonIndex, type: 'enemy', x: 2, y: 3, size: 'Huge' }
+    ]);
+    const map24 = createMap([
+      { id: 'adult-dragon-24', name: 'Adult Black Dragon', index: adultBlackDragon2024Index, type: 'enemy', x: 7, y: 6, size: 'Huge' }
+    ]);
+
+    const record14 = createRecord('2014', oldAdultBlackDragonIndex);
+    const record24 = createRecord('2024', adultBlackDragon2024Index);
+    const result14 = await hydrateBattleMapToCombatGrid(
+      map14,
+      '2014',
+      loaders([createEntry('2014', oldAdultBlackDragonIndex, 'adult black dragon')], {
+        ['2014:' + oldAdultBlackDragonIndex]: record14
+      }, (index, ruleset) => calls.push(ruleset + ':' + index))
+    );
+    const result24 = await hydrateBattleMapToCombatGrid(
+      map24,
+      '2024',
+      loaders([createEntry('2024', adultBlackDragon2024Index, 'adult black dragon')], {
+        ['2024:' + adultBlackDragon2024Index]: record24
+      }, (index, ruleset) => calls.push(ruleset + ':' + index))
+    );
+
+    expect(calls).toEqual([
+      '2014:' + oldAdultBlackDragonIndex,
+      '2024:' + adultBlackDragon2024Index
+    ]);
+    expect(result14.monsters[0].index).toBe(oldAdultBlackDragonIndex);
+    expect(result14.monsters[0].hp).toBe(195);
+    expect(result24.monsters[0].index).toBe(adultBlackDragon2024Index);
+    expect(result24.monsters[0].hp).toBe(195);
   });
 
   it('translates a legacy 2014 Foundry ID to a unique 2024 Atlas record without rewriting the map token', async () => {
@@ -329,7 +368,15 @@ describe('BattleMap canonical Atlas hydration (#436)', () => {
   });
 
   it('rejects Atlas data with missing canonical ability scores rather than manufacturing defaults', async () => {
-    const invalid = createRecord('2014', goblinIndex, { stats: { str: 8 } });
+    const invalid = createRecord('2014', goblinIndex, {
+      stats: { str: 8 },
+      strength: undefined,
+      dexterity: undefined,
+      constitution: undefined,
+      intelligence: undefined,
+      wisdom: undefined,
+      charisma: undefined
+    });
     const map = createMap([
       { id: 'invalid-stats-token', name: 'Goblin', index: goblinIndex, type: 'enemy', x: 2, y: 3, size: 'Small' }
     ]);

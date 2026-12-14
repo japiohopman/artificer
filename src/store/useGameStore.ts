@@ -48,6 +48,7 @@ export interface CombatMonster {
   y: number;
   imageUrl?: string;
   tokenUrl?: string;
+  portraitUrl?: string;
   senses?: Record<string, any>;
   speedData?: Record<string, any>;
   creatureSize?: string;

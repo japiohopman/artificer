@@ -186,9 +186,11 @@ const toCombatMonster = (token: any, data: any, ruleset: Ruleset): CombatMonster
     maxHp: hitPoints,
     x: token.x,
     y: token.y,
-    imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
-    // Preserve tactical token art separately; #422 owns the runtime renderer migration.
+    // Keep imageUrl compatible with the existing CombatGrid renderer while preserving
+    // canonical token and portrait art separately for the later #422 presentation migration.
+    imageUrl: (typeof token.imageUrl === 'string' && token.imageUrl) || (typeof data.imageUrl === 'string' ? data.imageUrl : undefined),
     tokenUrl: (typeof token.imageUrl === 'string' && token.imageUrl) || (typeof data.image === 'string' ? data.image : undefined),
+    portraitUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
     awareness: 'idle',
     viewDirection: 3,
     perception: readFiniteNumber(data.senses?.passive_perception) ?? 0,
