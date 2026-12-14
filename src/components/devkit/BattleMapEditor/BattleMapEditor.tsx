@@ -5,24 +5,23 @@ import { MapViewport } from './components/MapViewport';
 import { LayerPanel } from './components/LayerPanel';
 import { InspectorPanel } from './components/InspectorPanel';
 import { useEditorStore } from './state/editorStore';
-import { battleMapToCombatGrid } from './persistence/battleMapToCombatGrid';
+import { hydrateBattleMapToCombatGrid } from './persistence/battleMapToCombatGrid';
 import { useGameStore, isValidGridCoordinate } from '../../../store/useGameStore';
 import { useUIStore } from '../../../store/useUIStore';
 
 export const BattleMapEditor: React.FC = () => {
   const { map } = useEditorStore();
   const setGameMode = useUIStore((state) => state.setGameMode);
+  const ruleset = useGameStore(state => state.ruleset);
 
   const handleBakeToRuntime = async () => {
-    const runtimeRep = battleMapToCombatGrid(map);
-
-    const spawnPos = runtimeRep.partySpawnPos;
-    if (!isValidGridCoordinate(spawnPos, runtimeRep.grid)) {
-      alert(`Cannot deploy BattleMap [${map.name}]: add a valid player spawn token or entrance point inside the map bounds.`);
-      return;
-    }
-
     try {
+      const runtimeRep = await hydrateBattleMapToCombatGrid(map, ruleset);
+      const spawnPos = runtimeRep.partySpawnPos;
+      if (!isValidGridCoordinate(spawnPos, runtimeRep.grid)) {
+        alert(`Cannot deploy BattleMap [${map.name}]: add a valid player spawn token or entrance point inside the map bounds.`);
+        return;
+      }
       await useGameStore.getState().loadCombatMap({
         grid: runtimeRep.grid,
         monsters: runtimeRep.monsters,

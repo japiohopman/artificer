@@ -27,12 +27,13 @@ export const CombatTester: React.FC = () => {
   const {
     activeCards, addToPreview, removeFromPreview, clearPreview,
     addLog, combatState, addMonsterToCombat, removeMonsterFromCombat,
-    setCombatMapBackground
+    setCombatMapBackground,
+    ruleset
   } = useGameStore();
   
   const { characters, restoreSlots, restoreActionEconomy, updateCharacter, setCharacters } = useCharacterStore();
   const partyCharacters = characters.filter(character => !character.isCombatOnlyAlly);
-  const { monstersList, loadAllLists } = useAtlasStore();
+  const { monstersList, monstersListRuleset, loadList } = useAtlasStore();
   
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCR, setSelectedCR] = useState<string>('all');
@@ -54,13 +55,19 @@ export const CombatTester: React.FC = () => {
   ];
 
   useEffect(() => {
-    if (monstersList.length === 0) {
-      loadAllLists();
+    if (monstersListRuleset !== ruleset) {
+      void loadList('enemies', ruleset);
     }
+  }, [monstersListRuleset, ruleset, loadList]);
+
+  useEffect(() => {
     loadRecruits();
     loadCustomMaps();
-    loadSpells();
   }, []);
+
+  useEffect(() => {
+    loadSpells();
+  }, [ruleset]);
 
   const loadSpells = async () => {
     try {
@@ -90,8 +97,9 @@ export const CombatTester: React.FC = () => {
     try {
       const { loadBattleMapFromServer } = await import('./BattleMapEditor/persistence/battleMapStorage');
       const battleMap = await loadBattleMapFromServer(mapId);
-      const { battleMapToCombatGrid } = await import('./BattleMapEditor/persistence/battleMapToCombatGrid');
-      const runtimeRep = battleMapToCombatGrid(battleMap);
+      const { hydrateBattleMapToCombatGrid } = await import('./BattleMapEditor/persistence/battleMapToCombatGrid');
+      const activeRuleset = useGameStore.getState().ruleset;
+      const runtimeRep = await hydrateBattleMapToCombatGrid(battleMap, activeRuleset);
 
       const spawnPos = runtimeRep.partySpawnPos;
       if (!isValidGridCoordinate(spawnPos, runtimeRep.grid)) {
@@ -130,12 +138,15 @@ export const CombatTester: React.FC = () => {
   const handleAddMonster = async (index: string) => {
     setIsLoading(true);
     try {
-      const data = await fetchMonsterData(index);
-      if (data) {
-        await addMonsterToCombat(data);
-        addLog(`Added ${data.name} to tactical combat`, 'info');
-        playSuccessSound();
+      const activeRuleset = useGameStore.getState().ruleset;
+      const data = await fetchMonsterData(index, activeRuleset);
+      if (!data) {
+        addLog('Atlas monster "' + index + '" could not be loaded from the active ' + activeRuleset + ' ruleset.', 'error');
+        return;
       }
+      await addMonsterToCombat(data);
+      addLog(`Added ${data.name} to tactical combat`, 'info');
+      playSuccessSound();
     } catch (error) {
       console.error("Failed to add monster:", error);
     } finally {
@@ -374,10 +385,13 @@ export const CombatTester: React.FC = () => {
     playSuccessSound();
   };
 
+  // Never show cached summaries from a different active ruleset.
+  const activeMonstersList = monstersListRuleset === ruleset ? monstersList : [];
+
   // Unique CR list for filtering dropdown
   const uniqueCRs = useMemo(() => {
     const crs = new Set<string>();
-    monstersList.forEach(m => {
+    activeMonstersList.forEach(m => {
       if (m.challenge_rating !== undefined && m.challenge_rating !== null) {
         crs.add(String(m.challenge_rating));
       }
@@ -387,9 +401,9 @@ export const CombatTester: React.FC = () => {
       const numB = eval(b);
       return numA - numB;
     });
-  }, [monstersList]);
+  }, [activeMonstersList]);
 
-  const filteredMonsters = monstersList.filter(m => {
+  const filteredMonsters = activeMonstersList.filter(m => {
     const matchesSearch = m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           m.index.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCR = selectedCR === 'all' || String(m.challenge_rating) === selectedCR;
