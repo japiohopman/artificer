@@ -336,7 +336,7 @@ export async function hydrateBattleMapToCombatGrid(
   };
 
   const hydratedByTokenId = new Map<string, any>();
-  for (const token of creatureTokens) {
+  await Promise.all(creatureTokens.map(async token => {
     const resolved = await resolveAtlasEntryForToken(
       token,
       activeRuleset,
@@ -359,7 +359,7 @@ export async function hydrateBattleMapToCombatGrid(
     // Detailed validation happens before anything is converted to a CombatMonster.
     toCombatMonster(token, data, activeRuleset);
     hydratedByTokenId.set(token.id, data);
-  }
+  }));
 
   return battleMapToCombatGrid(map, hydratedByTokenId);
 }

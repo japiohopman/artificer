@@ -39,7 +39,7 @@ const createEntry = (ruleset: Ruleset, index: string, name: string) => ({
   name,
   ruleset,
   path: ruleset === '2014'
-    ? '/assets/atlas/enemies/json/14/humanoid/' + index + '.json'
+    ? '/assets/atlas/enemies/json/14/' + (index === oldAdultBlackDragonIndex ? 'dragon' : 'humanoid') + '/' + index + '.json'
     : '/assets/atlas/enemies/json/24/dragon/' + index + '.json'
 });
 
@@ -83,23 +83,28 @@ const loaders = (
 
 describe('BattleMap canonical Atlas hydration (#436)', () => {
   it('hydrates a map with an empty Atlas Zustand list from the active ruleset index and full JSON', async () => {
-    useAtlasStore.setState({ monstersList: [], monstersListRuleset: null });
+    const previousAtlasState = useAtlasStore.getState();
+    try {
+      useAtlasStore.setState({ monstersList: [], monstersListRuleset: null });
 
-    const map = createMap([
-      { id: 'enemy-goblin', name: 'Goblin Scout', index: 'goblin', type: 'enemy', x: 6, y: 7, size: 'Small' }
-    ]);
-    const result = await hydrateBattleMapToCombatGrid(map, '2014');
+      const map = createMap([
+        { id: 'enemy-goblin', name: 'Goblin Scout', index: 'goblin', type: 'enemy', x: 6, y: 7, size: 'Small' }
+      ]);
+      const result = await hydrateBattleMapToCombatGrid(map, '2014');
 
-    expect(result.monsters).toHaveLength(1);
-    expect(result.monsters[0].index).toBe(goblinIndex);
-    expect(result.monsters[0].hp).toBe(7);
-    expect(result.monsters[0].maxHp).toBe(7);
-    expect(result.monsters[0].stats).toEqual({ str: 8, dex: 14, con: 10, int: 10, wis: 8, cha: 8 });
-    expect(result.monsters[0].armor_class).toBe(12);
-    expect(result.monsters[0].speed).toBe(6);
-    expect(result.monsters[0].perception).toBe(9);
-    expect(result.monsters[0].actions?.some(action => action.name === 'scimitar')).toBe(true);
-    expect(useAtlasStore.getState().monstersList).toEqual([]);
+      expect(result.monsters).toHaveLength(1);
+      expect(result.monsters[0].index).toBe(goblinIndex);
+      expect(result.monsters[0].hp).toBe(7);
+      expect(result.monsters[0].maxHp).toBe(7);
+      expect(result.monsters[0].stats).toEqual({ str: 8, dex: 14, con: 10, int: 10, wis: 8, cha: 8 });
+      expect(result.monsters[0].armor_class).toBe(12);
+      expect(result.monsters[0].speed).toBe(6);
+      expect(result.monsters[0].perception).toBe(9);
+      expect(result.monsters[0].actions?.some(action => action.name === 'scimitar')).toBe(true);
+      expect(useAtlasStore.getState().monstersList).toEqual([]);
+    } finally {
+      useAtlasStore.setState(previousAtlasState);
+    }
   });
 
   it('rejects a category/list summary that is not a full monster JSON record', async () => {
