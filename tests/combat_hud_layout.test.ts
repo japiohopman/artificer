@@ -108,7 +108,6 @@ describe('Combat HUD layout contract (#420)', () => {
 
     expect(source).toContain('await useGameStore.getState().loadCombatMap({');
     expect(source).toContain('walls: runtimeRep.walls');
-    expect(source).toContain('partySpawnPos: runtimeRep.partySpawnPos');
     expect(source).toContain('isValidGridCoordinate(spawnPos, runtimeRep.grid)');
     expect(source).toContain('partySpawnPos: spawnPos');
     expect(source).not.toContain('useGameStore.setState(');

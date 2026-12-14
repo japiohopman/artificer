@@ -510,7 +510,7 @@ export const CombatTester: React.FC = () => {
             {/* Party Members (Slots 1-6) */}
             <div className="space-y-2">
               <label className="text-[8px] font-black text-white/20 uppercase tracking-[0.2em]">Active Party Slots</label>
-              {partyCharacters.map((char, i) => {}
+              {partyCharacters.map((char, i) => {
                 const isEmpty = char?.name === 'Empty Slot' || !char;
 
                 return (
