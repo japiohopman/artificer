@@ -60,6 +60,7 @@ export const MapViewport: React.FC = () => {
     selectedTerrainType,
     selectedWallType,
     addObject,
+    addToken,
     addRoom,
     updateObject,
     updateToken,
