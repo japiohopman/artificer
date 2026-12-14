@@ -433,6 +433,30 @@ const resolvePartyStartPositions = (
   return { pcPositions, leadCharacterId: leadMember.id };
 };
 
+const cleanupCombatOnlyAllyCharacters = (characterIds?: ReadonlySet<string>) => {
+  const characterStore = useCharacterStore.getState();
+  const removed = characterStore.characters.filter(character =>
+    character.isCombatOnlyAlly && (!characterIds || characterIds.has(character.id))
+  );
+  if (removed.length === 0) return;
+
+  const removedActiveCharacter = removed.some(character => character.id === characterStore.activeCharacterId);
+  const characters = characterStore.characters.filter(character => !removed.includes(character));
+  const fallbackCharacter = removedActiveCharacter
+    ? characters.find(character => character.id === characterStore.activeCharacterId && character.name !== 'Empty Slot') ||
+      characters.find(character => character.name !== 'Empty Slot' && !character.isNpc) ||
+      characters.find(character => character.name !== 'Empty Slot')
+    : undefined;
+  const activeCharacterId = removedActiveCharacter
+    ? (fallbackCharacter?.id || '')
+    : characterStore.activeCharacterId;
+
+  useCharacterStore.setState({ characters, activeCharacterId });
+  if (removedActiveCharacter && fallbackCharacter) {
+    void useCharacterStore.getState().setActiveCharacter(fallbackCharacter.id);
+  }
+};
+
 export const useGameStore = create<GameState>((set, get) => ({
   ruleset: '2014',
   currentNPC: null,
@@ -578,7 +602,9 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   setPlayerPos: (x, y, pcId) => set((state) => {
     const id = pcId || state.activeCharacterId;
-    const currentPos = state.combatState.pcPositions?.[id] || state.combatState.playerPos;
+    const alliedCombatant = state.combatState.monsters.find(monster => monster.id === id && monster.isAlly);
+    const currentPos = state.combatState.pcPositions?.[id] ||
+      (alliedCombatant ? { x: alliedCombatant.x, y: alliedCombatant.y } : state.combatState.playerPos);
     const dx = x - currentPos.x;
     const dy = y - currentPos.y;
     let rotation = (currentPos as any).rotation || 0;
@@ -595,7 +621,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       combatState: {
         ...state.combatState,
         playerPos: id === state.activeCharacterId ? { x, y } : state.combatState.playerPos,
-        pcPositions: newPcPositions
+        pcPositions: newPcPositions,
+        monsters: state.combatState.monsters.map(monster =>
+          monster.id === id && monster.isAlly ? { ...monster, x, y } : monster
+        )
       }
     };
   }),
@@ -639,11 +668,14 @@ export const useGameStore = create<GameState>((set, get) => ({
         return state;
       }
 
-      runtimeMonsterSequence += 1;
-      let id = `m-${Date.now()}-${runtimeMonsterSequence}-${Math.random().toString(36).substr(2, 5)}`;
-      while (state.combatState.monsters.some(m => m.id === id)) {
+      let id = typeof monster?.id === 'string' && monster.id.trim() ? monster.id : '';
+      if (!id) {
         runtimeMonsterSequence += 1;
         id = `m-${Date.now()}-${runtimeMonsterSequence}-${Math.random().toString(36).substr(2, 5)}`;
+        while (state.combatState.monsters.some(m => m.id === id)) {
+          runtimeMonsterSequence += 1;
+          id = `m-${Date.now()}-${runtimeMonsterSequence}-${Math.random().toString(36).substr(2, 5)}`;
+        }
       }
       targetMonsterId = id;
 
@@ -824,6 +856,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
     });
 
+    if (removedMonster.isAlly) {
+      cleanupCombatOnlyAllyCharacters(new Set([id]));
+    }
+
     // Allied NPCs do not keep a finished encounter open.
     if (isDefeatedHostile && !hasLivingHostiles) {
       void get().completeCombat(true);
@@ -898,6 +934,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         victoryXp: 0
       }
     }));
+    cleanupCombatOnlyAllyCharacters();
     useUIStore.getState().setGameMode('exploration');
 
     try {
@@ -1265,6 +1302,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     uiState.setTargetingAction(null);
     uiState.setCombatActionCategory(null);
 
+    cleanupCombatOnlyAllyCharacters();
     const activeCharId = useCharacterStore.getState().activeCharacterId;
     const initialSpawnPos = clampGridCoordinate(representation.partySpawnPos, representation.grid);
 
@@ -1316,7 +1354,9 @@ export const useGameStore = create<GameState>((set, get) => ({
           get().clearLogs();
           get().clearRoll();
         }
-        const activeParty = charStore.characters.filter((c: any) => c && c.name !== 'Empty Slot' && (!c.isNpc || c.isRecruitable));
+        const activeParty = charStore.characters.filter((c: any) =>
+          c && !c.isCombatOnlyAlly && c.name !== 'Empty Slot' && (!c.isNpc || c.isRecruitable)
+        );
 
         if (activeParty.length === 0) {
           addLog("Cannot start combat without active party members!", "error");
@@ -1786,9 +1826,34 @@ export const useGameStore = create<GameState>((set, get) => ({
       });
       addLog(`${target.name} takes ${damageRoll.total} ${damageType} damage.`, 'error');
 
-      // 3. Update HP
-      const isPC = useCharacterStore.getState().characters.some(c => c.id === target.id) || target.id === 'player' || target.id === 'slot1';
-      if (isPC) {
+      // 3. Update HP. Encounter-only allies have both a Character record (for playable actions)
+      // and a CombatMonster token (for spatial state), so keep both representations aligned.
+      const currentTargetCharacter = useCharacterStore.getState().characters.find(c => c.id === target.id);
+      const currentTargetMonster = get().combatState.monsters.find(m => m.id === target.id);
+      const isCombatOnlyAlly = Boolean(
+        currentTargetCharacter?.isCombatOnlyAlly && currentTargetMonster?.isAlly
+      );
+      const isPC = (
+        useCharacterStore.getState().characters.some(c => c.id === target.id) &&
+        !isCombatOnlyAlly
+      ) || target.id === 'player' || target.id === 'slot1';
+
+      if (isCombatOnlyAlly) {
+        modifyHp(target.id, -damageRoll.total, isCrit);
+        const updatedAlly = useCharacterStore.getState().characters.find(c => c.id === target.id);
+        if (updatedAlly) {
+          updateMonsterHp(target.id, updatedAlly.hp);
+          if (updatedAlly.hp <= 0) {
+            addLog(`${target.name} has been defeated!`, 'success');
+            notify({
+              title: 'Ally defeated',
+              message: `${target.name} is out of the fight.`,
+              type: 'warning'
+            });
+            setTimeout(() => removeMonsterFromCombat(target.id), 1000);
+          }
+        }
+      } else if (isPC) {
         const targetId = (target.id === 'player') ? activeCharacterId : target.id;
         modifyHp(targetId, -damageRoll.total, isCrit);
       } else {

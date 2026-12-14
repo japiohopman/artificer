@@ -1417,7 +1417,7 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
       expect(useGameStore.getState().combatState.initiativeOrder[1].name).toBe('Faster Late Goblin');
     });
 
-    it('preserves ally classification mid-combat and never dispatches hostile AI for allies', async () => {
+    it('gives a recruited encounter ally a Character-backed playable turn and cleans it up safely', async () => {
       installDeterministicInitiativeRoller({ Phelaia: 15, 'Ally Ranger': 12 });
       let aiAttackDispatched = false;
       useGameStore.setState({
@@ -1427,25 +1427,73 @@ describe('Hostile Turn & Edge-Aware Combat AI Regression Tests (#418)', () => {
       });
 
       await useGameStore.getState().startCombat();
+      const allyId = 'combat-only-ally-ranger';
+      const actionEconomy = {
+        actions: { current: 1, max: 1 },
+        bonusActions: { current: 1, max: 1 },
+        reactions: { current: 1, max: 1 },
+        movement: { current: 30, max: 30 },
+        objectInteractions: { current: 1, max: 1 }
+      };
+      const allyCharacter = {
+        ...makeHero(allyId, 'Ally Ranger', 14),
+        isNpc: true,
+        isRecruitable: true,
+        isCombatOnlyAlly: true,
+        ruleset: '2014',
+        actionEconomy,
+        knownSpells: [],
+        preparedSpells: [],
+        spellSlots: {},
+        inventory: {},
+        backpack: []
+      };
+      useCharacterStore.getState().addCharacter(allyCharacter);
+
       await useGameStore.getState().addMonsterToCombat({
-        name: 'Ally Ranger',
+        ...allyCharacter,
+        type: 'npc',
         isAlly: true,
         hp: 18,
-        dexterity: 14,
-        actions: goblinData.actions
+        maxHp: 18
       }, 3, 2);
 
       const state = useGameStore.getState().combatState;
-      const allyEntry = state.initiativeOrder.find(e => e.name === 'Ally Ranger');
+      const allyEntry = state.initiativeOrder.find(e => e.id === allyId);
       expect(allyEntry).toBeDefined();
       expect(allyEntry?.isPlayer).toBe(true);
       expect(allyEntry?.isAlly).toBe(true);
+      expect(state.monsters.filter(monster => monster.id === allyId)).toHaveLength(1);
+      expect(state.initiativeOrder.filter(entry => entry.id === allyId)).toHaveLength(1);
+
+      // Rerolling initiative must not enrol the encounter-only Character as a second PC.
+      await useGameStore.getState().startCombat();
+      const rerolledOrder = useGameStore.getState().combatState.initiativeOrder;
+      expect(rerolledOrder.filter(entry => entry.id === allyId)).toHaveLength(1);
+
+      const allyTurnIndex = rerolledOrder.findIndex(entry => entry.id === allyId);
+      useGameStore.getState().startTurnForIndex(allyTurnIndex);
+      await new Promise(r => setTimeout(r, 20));
+
+      const activeAlly = useCharacterStore.getState().characters.find(character => character.id === allyId);
+      expect(useCharacterStore.getState().activeCharacterId).toBe(allyId);
+      expect(activeAlly).toBeDefined();
+      expect(activeAlly?.isCombatOnlyAlly).toBe(true);
+      expect(activeAlly?.actionEconomy.actions.current).toBe(1);
+
+      useCharacterStore.getState().consumeAction(allyId, 'actions');
+      expect(
+        useCharacterStore.getState().characters.find(character => character.id === allyId)?.actionEconomy.actions.current
+      ).toBe(0);
 
       useGameStore.getState().nextTurn();
-      expect(useGameStore.getState().combatState.activeTurnIndex).toBe(1);
-      await new Promise(r => setTimeout(r, 750));
-
+      expect(useGameStore.getState().combatState.activeTurnIndex).toBe((allyTurnIndex + 1) % rerolledOrder.length);
       expect(aiAttackDispatched).toBe(false);
+
+      await useGameStore.getState().completeCombat(false);
+      const remainingCharacters = useCharacterStore.getState().characters;
+      expect(remainingCharacters.some(character => character.id === allyId)).toBe(false);
+      expect(remainingCharacters.some(character => character.id === 'char-hero')).toBe(true);
     });
 
     it('prevents duplicate initiative entries across re-adds, concurrent spawns, dead actors, and in-flight startCombat', async () => {

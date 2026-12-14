@@ -26,6 +26,8 @@ export interface Character {
   discoveredLocationIds?: string[];
   exploredAreas?: { x: number, y: number, radius: number }[];
   isRecruitable?: boolean;
+  /** Temporary recruited ally registered only while its combat encounter is active. */
+  isCombatOnlyAlly?: boolean;
   stats: {
     str: number;
     dex: number;

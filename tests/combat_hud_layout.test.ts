@@ -67,6 +67,29 @@ describe('Combat HUD layout contract (#420)', () => {
     expect(source).toContain('getBackpackItems(activeChar).length > 0');
   });
 
+  it('keeps recruited encounter allies backed by real Character records and monster token positions', () => {
+    const store = readSource('src/store/useGameStore.ts');
+    const grid = readSource('src/components/combat/CombatGrid.tsx');
+    const panel = readSource('src/components/hud/game/ActionPanel.tsx');
+
+    expect(store).toContain('isCombatOnlyAlly');
+    expect(store).toContain('cleanupCombatOnlyAllyCharacters');
+    expect(grid).toContain('activeTurnActor?.isAlly');
+    expect(grid).toContain('!char.isCombatOnlyAlly');
+    expect(panel).toContain('characters.find(character => character.id === activeTurnActor.id)');
+    expect(panel).toContain('getEquippedWeapons(activeChar)');
+  });
+
+  it('deploys BattleMaps through the canonical combat map loader', () => {
+    const source = readSource('src/components/devkit/BattleMapEditor/BattleMapEditor.tsx');
+
+    expect(source).toContain('await useGameStore.getState().loadCombatMap({');
+    expect(source).toContain('walls: runtimeRep.walls');
+    expect(source).toContain('partySpawnPos: runtimeRep.partySpawnPos');
+    expect(source).toContain('if (!runtimeRep.partySpawnPos)');
+    expect(source).not.toContain('useGameStore.setState(');
+  });
+
   it('keeps the radial action layer anchored to the actor center while animating only its inner layer', () => {
     const source = readSource('src/components/combat/TokenActionHUD.tsx');
     const anchorClassIndex = source.indexOf('className="absolute z-[130] pointer-events-none"');

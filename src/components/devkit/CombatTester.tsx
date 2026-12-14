@@ -148,12 +148,35 @@ export const CombatTester: React.FC = () => {
     try {
       const data = await fetchRecruitNPCData(index);
       if (data) {
-        // Treat as allied summon/combatant on the board
-        await addMonsterToCombat({
+        // Keep the recruited NPC's full Character sheet available to the normal action HUD
+        // while marking it as encounter-only so it is never saved or enrolled as a second PC.
+        const runtimeAllyId = `combat-ally-${index}-${crypto.randomUUID()}`;
+        const runtimeAlly = {
           ...data,
-          isAlly: true,
-          imageUrl: data.avatarUrl || data.imageUrl
-        });
+          id: runtimeAllyId,
+          ruleset: useGameStore.getState().ruleset || '2014',
+          isNpc: true,
+          isRecruitable: true,
+          isCombatOnlyAlly: true
+        };
+
+        useCharacterStore.getState().addCharacter(runtimeAlly);
+        try {
+          await addMonsterToCombat({
+            ...runtimeAlly,
+            isAlly: true,
+            imageUrl: data.avatarUrl || data.imageUrl
+          });
+        } catch (error) {
+          const characterStore = useCharacterStore.getState();
+          const characters = characterStore.characters.filter(character => character.id !== runtimeAllyId);
+          const activeCharacterId = characterStore.activeCharacterId === runtimeAllyId
+            ? (characters.find(character => character.name !== 'Empty Slot' && !character.isNpc)?.id || '')
+            : characterStore.activeCharacterId;
+          useCharacterStore.setState({ characters, activeCharacterId });
+          throw error;
+        }
+
         addLog(`Added Ally ${data.name} to board`, 'success');
         playSuccessSound();
       }
