@@ -74,7 +74,7 @@ function scanSvgFiles(dir) {
       results.push(fullPath);
     }
   }
-  return results;
+  return results.sort((a, b) => a.localeCompare(b));
 }
 
 function parseSvgFile(filePath) {
@@ -214,6 +214,15 @@ function main() {
   console.log(`Found ${svgFiles.length} SVG files.`);
 
   const parsedSvgs = svgFiles.map(parseSvgFile);
+  const iconIdPaths = {};
+  parsedSvgs.forEach(item => {
+    if (!iconIdPaths[item.id]) iconIdPaths[item.id] = [];
+    iconIdPaths[item.id].push(item.publicAssetUrl);
+  });
+  const duplicateIconIds = Object.fromEntries(
+    Object.entries(iconIdPaths).filter(([, paths]) => paths.length > 1)
+  );
+  console.log(`Found ${Object.keys(duplicateIconIds).length} duplicate icon IDs across categories.`);
 
   const allIconsMap = {};
   const categoriesMap = {};
@@ -295,7 +304,7 @@ export interface FolderNode {
   children: Array<FolderNode | FileNode>;
 }
 
-export const ALL_ICONS: Record<string, IconDefinition> = ${JSON.stringify(allIconsMap, null, 2)};
+export const ICON_ID_COLLISIONS: Record<string, string[]> = ${JSON.stringify(duplicateIconIds, null, 2)};\n\nexport const ALL_ICONS: Record<string, IconDefinition> = ${JSON.stringify(allIconsMap, null, 2)};
 
 export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = ${JSON.stringify(categoriesMap, null, 2)};
 
