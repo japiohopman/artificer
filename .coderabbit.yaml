@@ -1,0 +1,9 @@
+reviews:
+  path_filters:
+    - "**/*.svg"
+  path_instructions:
+    - path: "public/assets/icons/svg/editor/**/*.svg"
+      instructions: |
+        These editor icons are monochrome UI assets rendered through GameIcon.
+        Flag opaque full-canvas backgrounds, hard-coded white/black fills or strokes, and fixed-color gradients.
+        Preserve viewBox proportions and path geometry.
