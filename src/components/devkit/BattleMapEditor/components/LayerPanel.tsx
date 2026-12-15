@@ -32,29 +32,35 @@ export const LayerPanel: React.FC = () => {
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <GameIcon name="panel" size={10} color={isSelected ? '#c084fc' : '#ffffff'} className="opacity-60" />
+                <GameIcon category="editor" name="layers" size={13} color={isSelected ? '#c084fc' : '#ffffff'} className="opacity-70" />
                 <span className="text-[10px] font-bold uppercase tracking-tight">{l.name}</span>
               </div>
 
               <div className="flex items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
                 <button
+                  type="button"
                   onClick={() => toggleLayerVisibility(l.id)}
-                  className={`text-[9px] font-bold hover:text-white transition-colors ${
-                    l.visible ? 'text-purple-400' : 'text-white/20'
+                  className={`p-1 rounded hover:bg-white/10 transition-colors ${
+                    l.visible ? 'text-purple-400' : 'text-white/25'
                   }`}
-                  title="Toggle Visibility"
+                  title={l.visible ? `Hide ${l.name}` : `Show ${l.name}`}
+                  aria-label={l.visible ? `Hide layer ${l.name}` : `Show layer ${l.name}`}
                 >
-                  {l.visible ? 'VISIBLE' : 'HIDDEN'}
+                  <GameIcon category="editor" name={l.visible ? 'eye' : 'eye-off'} size={14} />
+                  <span className="sr-only">{l.visible ? 'Visible' : 'Hidden'}</span>
                 </button>
                 <span className="text-white/10">|</span>
                 <button
+                  type="button"
                   onClick={() => toggleLayerLock(l.id)}
-                  className={`text-[9px] font-bold hover:text-white transition-colors ${
-                    l.locked ? 'text-red-400' : 'text-white/20'
+                  className={`p-1 rounded hover:bg-white/10 transition-colors ${
+                    l.locked ? 'text-red-400' : 'text-white/25'
                   }`}
-                  title="Toggle Lock State"
+                  title={l.locked ? `Unlock ${l.name}` : `Lock ${l.name}`}
+                  aria-label={l.locked ? `Unlock layer ${l.name}` : `Lock layer ${l.name}`}
                 >
-                  {l.locked ? 'LOCKED' : 'FREE'}
+                  <GameIcon category="editor" name={l.locked ? 'padlock' : 'padlock-open'} size={14} />
+                  <span className="sr-only">{l.locked ? 'Locked' : 'Unlocked'}</span>
                 </button>
               </div>
             </div>
