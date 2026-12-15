@@ -496,11 +496,11 @@ export async function fetchMonsterList(ruleset?: '2014' | '2024'): Promise<{ nam
 
 export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024', resolvedJsonPath?: string): Promise<any> {
   const activeRuleset = getActiveRulesetContext(ruleset);
-  const pathWithoutPublicPrefix = resolvedJsonPath?.startsWith('public/')
-    ? resolvedJsonPath.slice('public/'.length)
-    : resolvedJsonPath;
+  const pathWithoutPublicPrefix = resolvedJsonPath
+    ?.replace(/^\\/?public\\//, '')
+    .replace(/^\\/+/, '');
   const providedPath = pathWithoutPublicPrefix
-    ? (pathWithoutPublicPrefix.startsWith('/') ? pathWithoutPublicPrefix : '/' + pathWithoutPublicPrefix)
+    ? '/' + pathWithoutPublicPrefix
     : null;
   const versionFolder = getRulesetVersionFolder(activeRuleset);
   const expectedVersionPrefix = `/assets/atlas/enemies/json/${versionFolder}/`;
@@ -512,92 +512,78 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024',
   let data: any = null;
   let resolvedPath: string | null = providedPath;
 
-  // Node CLI local filesystem fallback for test environments
+  // Node CLI local filesystem fallback for unit test environments.
   if (typeof window === 'undefined') {
     try {
       const fs = await import('fs');
       const pathModule = await import('path');
 
       if (!resolvedPath) {
-              // 1. Try resolving via version-specific index strictly
-              if (!resolvedPath) {
-              const indexFileName = `index_${versionFolder}.json`;
-                      const versionIndexPath = pathModule.resolve(process.cwd(), `public/assets/atlas/enemies/${indexFileName}`);
+        const indexFileName = `index_${versionFolder}.json`;
+        const versionIndexPath = pathModule.resolve(process.cwd(), `public/assets/atlas/enemies/${indexFileName}`);
+        let enemyIndex: any[] = [];
+        if (fs.existsSync(versionIndexPath)) {
+          enemyIndex = JSON.parse(fs.readFileSync(versionIndexPath, 'utf8'));
+        }
 
-                      let enemyIndex: any[] = [];
-                      if (fs.existsSync(versionIndexPath)) {
-                        enemyIndex = JSON.parse(fs.readFileSync(versionIndexPath, 'utf8'));
-                      }
-
-                      if (enemyIndex.length > 0) {
-                        const cleanSearch = index.toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim();
-                        const matching = enemyIndex.filter((e: any) =>
-                          e.index.toLowerCase() === index.toLowerCase() ||
-                          (e.name && e.name.toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim() === cleanSearch)
-                        );
-                        const versioned = matching.find((e: any) => e.json_path && e.json_path.includes(`/${versionFolder}/`));
-                        const entry = versioned || matching[0];
-                        if (entry && entry.json_path) {
-                          resolvedPath = entry.json_path;
-                        }
-                      }
-
-                      // 2. Direct category subfolder search strictly under versionFolder
-                      if (!resolvedPath) {
-                        const subDir = pathModule.resolve(process.cwd(), `public/assets/atlas/enemies/json/${versionFolder}`);
-                        if (fs.existsSync(subDir)) {
-                          const cats = fs.readdirSync(subDir);
-                          for (const cat of cats) {
-                            const cand = pathModule.resolve(subDir, cat, `${index}.json`);
-                            if (fs.existsSync(cand)) {
-                              resolvedPath = `/assets/atlas/enemies/json/${versionFolder}/${cat}/${index}.json`;
-                              break;
-                            }
-                          }
-                        }
-                      }
-
-
-              }
-
-              if (resolvedPath) {
-                const fullFsPath = pathModule.resolve(process.cwd(), `public${resolvedPath.replace(/^\/?public\//, '/')}`);
-                if (fs.existsSync(fullFsPath)) {
-                  const fileContent = fs.readFileSync(fullFsPath, 'utf8');
-                  data = JSON.parse(fileContent);
-                }
-              }
-            } catch (e) {}
-          }
-
-          // Browser / Network resolution: strictly versioned index first
-          if (!data) {
-            try {
-              const indexFileName = `index_${versionFolder}.json`;
-              let enemyIndex: any[] = [];
-              const indexRes = await fetch(`/assets/atlas/enemies/${indexFileName}`);
-              if (indexRes.ok) {
-                enemyIndex = await indexRes.json();
-              }
-
-              if (enemyIndex.length > 0) {
-                const cleanSearch = index.toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim();
-                const matchingEntries = enemyIndex.filter((e: any) =>
-                  e.index.toLowerCase() === index.toLowerCase() ||
-                  (e.name && e.name.toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim() === cleanSearch)
-                );
-                const versionedEntry = matchingEntries.find((e: any) => e.json_path && e.json_path.includes(`/${versionFolder}/`));
-                const entry = versionedEntry || matchingEntries[0];
-                if (entry && entry.json_path) {
-                  resolvedPath = entry.json_path;
-                }
-              }
-            } catch (e) {}
-
-
+        const exactEntry = enemyIndex.find((entry: any) => entry.index?.toLowerCase() === index.toLowerCase());
+        const normalizedSearch = index.toLowerCase().replace(/[_-]/g, ' ').trim();
+        const aliasMatches = enemyIndex.filter((entry: any) =>
+          entry.name && entry.name.toLowerCase().replace(/[_-]/g, ' ').trim() === normalizedSearch
+        );
+        const entry = exactEntry || (aliasMatches.length === 1 ? aliasMatches[0] : null);
+        if (entry?.json_path?.includes(`/${versionFolder}/`)) {
+          resolvedPath = entry.json_path;
+        }
       }
 
-    // Iterative fallbacks strictly within current ruleset version folder
+      if (!resolvedPath) {
+        const subDir = pathModule.resolve(process.cwd(), `public/assets/atlas/enemies/json/${versionFolder}`);
+        if (fs.existsSync(subDir)) {
+          for (const category of fs.readdirSync(subDir)) {
+            const candidate = pathModule.resolve(subDir, category, `${index}.json`);
+            if (fs.existsSync(candidate)) {
+              resolvedPath = `/assets/atlas/enemies/json/${versionFolder}/${category}/${index}.json`;
+              break;
+            }
+          }
+        }
+      }
+
+      if (resolvedPath) {
+        const fullFsPath = pathModule.resolve(process.cwd(), `public${resolvedPath.replace(/^\\/?public\\//, '/')}`);
+        if (fs.existsSync(fullFsPath)) {
+          data = JSON.parse(fs.readFileSync(fullFsPath, 'utf8'));
+        }
+      }
+    } catch (e) {
+      // Keep the browser/network fallback below available when local resolution fails.
+    }
+  }
+
+  // Browser/network resolution remains strictly inside the active ruleset folder.
+  if (!data) {
+    if (!resolvedPath) {
+      try {
+        const indexFileName = `index_${versionFolder}.json`;
+        const indexRes = await fetch(`/assets/atlas/enemies/${indexFileName}`);
+        if (indexRes.ok) {
+          const enemyIndex = await indexRes.json();
+          if (Array.isArray(enemyIndex)) {
+            const exactEntry = enemyIndex.find((entry: any) => entry.index?.toLowerCase() === index.toLowerCase());
+            const normalizedSearch = index.toLowerCase().replace(/[_-]/g, ' ').trim();
+            const aliasMatches = enemyIndex.filter((entry: any) =>
+              entry.name && entry.name.toLowerCase().replace(/[_-]/g, ' ').trim() === normalizedSearch
+            );
+            const entry = exactEntry || (aliasMatches.length === 1 ? aliasMatches[0] : null);
+            if (entry?.json_path?.includes(`/${versionFolder}/`)) {
+              resolvedPath = entry.json_path;
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
     if (!resolvedPath) {
       try {
         const checkRes = await fetch(`/assets/atlas/enemies/json/${versionFolder}/${index}.json`, { method: 'HEAD' });
@@ -611,7 +597,6 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024',
       resolvedPath = `/assets/atlas/enemies/json/${versionFolder}/${index}.json`;
     }
 
-    // Fetch local file
     try {
       const res = await fetch(resolvedPath);
       if (res.ok) {
@@ -621,13 +606,12 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024',
   }
 
   if (!data && resolvedPath && typeof window !== 'undefined') {
-    // Fallback to GitHub
-    const cleanSubpath = resolvedPath.replace(/^\/?assets\/atlas\/enemies\/json\//, '').replace(/^\/?public\/assets\/atlas\/enemies\/json\//, '');
+    const cleanSubpath = resolvedPath
+      .replace(/^\\/?assets\\/atlas\\/enemies\\/json\\//, '')
+      .replace(/^\\/?public\\/assets\\/atlas\\/enemies\\/json\\//, '');
     const githubUrl = `https://raw.githubusercontent.com/${REPO}/${BRANCH}/public/assets/atlas/enemies/json/${cleanSubpath}?t=${Date.now()}`;
-    const url = `/api/raw?url=${encodeURIComponent(githubUrl)}`;
-    
     try {
-      const res = await fetch(url);
+      const res = await fetch(`/api/raw?url=${encodeURIComponent(githubUrl)}`);
       data = await safeJson(res);
     } catch (e) {
       console.error("Error fetching monster data from GitHub:", e);
@@ -636,33 +620,20 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024',
 
   if (!data) return null;
 
-  // Determine actual ruleset of the loaded monster record based on resolved path or record URL
   const actualPath = resolvedPath || data.url || '';
-  const actualRuleset: '2014' | '2024' = (actualPath.includes('/24/') || actualPath.includes('/2024/')) ? '2024' : '2014';
+  const actualRuleset: '2014' | '2024' =
+    (actualPath.includes('/24/') || actualPath.includes('/2024/')) ? '2024' : '2014';
 
-  // Strict safety check: if ruleset requested was 2024 but loaded record is not 2024, return null!
-  if (activeRuleset === '2024' && actualRuleset !== '2024') {
-    return null;
-  }
-  if (activeRuleset === '2014' && actualRuleset !== '2014') {
-    return null;
-  }
-
-  if (data.ruleset && data.rulesetContext && data.ruleset !== data.rulesetContext) {
-    return null;
-  }
+  if (actualRuleset !== activeRuleset) return null;
+  if (data.ruleset && data.rulesetContext && data.ruleset !== data.rulesetContext) return null;
   if (
     (data.ruleset && data.ruleset !== actualRuleset) ||
     (data.rulesetContext && data.rulesetContext !== actualRuleset)
-  ) {
-    return null;
-  }
+  ) return null;
 
-  // Normalize Data Structure
   const normalized = { ...data };
-  
-  // 1. Normalize ability scores only when all six canonical values exist.
-  // Never synthesize generic ability scores for an incomplete Atlas record.
+
+  // Normalize ability scores only when all six canonical values exist.
   const abilityKeys = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
   const abilitySources: Record<typeof abilityKeys[number], any> = {
     str: normalized.stats?.str ?? normalized.strength ?? normalized.STR,
@@ -678,7 +649,7 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024',
     delete normalized.stats;
   }
 
-  // 2. Normalize Armor Class without inventing a default value.
+  // Normalize Armor Class without inventing a default value.
   const armorClassValue = Array.isArray(normalized.armor_class)
     ? normalized.armor_class[0]?.value
     : (typeof normalized.armor_class === 'object' && normalized.armor_class !== null
@@ -690,26 +661,23 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024',
     delete normalized.armor_class;
   }
 
-  // 3. Normalize Challenge Rating
   if (typeof normalized.challenge_rating !== 'undefined') {
     normalized.challenge_rating = String(normalized.challenge_rating);
   }
 
-  // 4. Fix index if it's a URL-like string
   if (normalized.index && normalized.index.includes('/')) {
     normalized.index = index;
   }
 
-  // 5. Handle Lore (Check local first)
   if (!normalized.lore || normalized.lore.length < 10) {
-     try {
-       const fallbackRes = await fetch(`/assets/atlas/enemies/enemies_wiki/${index}.json`);
-       if (fallbackRes.ok) {
-         const wikiData = await fallbackRes.json();
-         normalized.lore = wikiData.lore || wikiData.mainLore || normalized.lore;
-         normalized.wikiData = wikiData.wikiData || wikiData.sections || wikiData;
-       }
-     } catch(e) {}
+    try {
+      const fallbackRes = await fetch(`/assets/atlas/enemies/enemies_wiki/${index}.json`);
+      if (fallbackRes.ok) {
+        const wikiData = await fallbackRes.json();
+        normalized.lore = wikiData.lore || wikiData.mainLore || normalized.lore;
+        normalized.wikiData = wikiData.wikiData || wikiData.sections || wikiData;
+      }
+    } catch (e) {}
   }
 
   const finalResult = {
@@ -720,7 +688,6 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024',
   monsterCache[cacheKey] = finalResult;
   return finalResult;
 }
-
 export async function fetchMaterialData(index: string): Promise<any> {
   if (materialCache[index]) return materialCache[index];
   // Local first
