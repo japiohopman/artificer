@@ -172,6 +172,9 @@ export const placeSelectedTokenAt = (x: number, y: number) => {
   const atlasSize = String((monster as any).size || '').toLowerCase();
   const largeBySize = ['large', 'huge', 'gargantuan'].includes(atlasSize);
   const largeByCreatureType = monster.type === 'dragon' || monster.type === 'giant';
+  const tokenSize = atlasSize
+    ? (largeBySize ? 'Large' : 'Medium')
+    : (largeByCreatureType ? 'Large' : 'Medium');
 
   editor.addToken({
     name: monster.name,
@@ -179,7 +182,7 @@ export const placeSelectedTokenAt = (x: number, y: number) => {
     type: 'enemy',
     x,
     y,
-    size: largeBySize || largeByCreatureType ? 'Large' : 'Medium',
+    size: tokenSize,
     // The enemy index's image field is the tactical token artwork; imageUrl is the portrait.
     imageUrl: (monster as any).image || undefined
   });
