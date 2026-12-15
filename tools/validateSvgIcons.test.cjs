@@ -89,3 +89,36 @@ test('ignores SVG-like markup inside XML comments', () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!-- <rect width="512" height="512" fill="#fff"/> --><path d="M10 10h100v100H10z"/></svg>';
   assert.deepEqual(validateSvgContent(svg, iconPath), []);
 });
+
+
+test('rejects fixed white and black icon-fill fallbacks in every category', () => {
+  for (const fallback of ['#fff', '#ffffff', '#000', '#000000']) {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><g style="fill:var(--icon-fill, ' + fallback + ')"><path d="M1 1h2v2H1z"/></g></svg>';
+    assert.ok(
+      validateSvgContent(svg, 'public/assets/icons/svg/abilities/sample.svg')
+        .some(message => message.includes('--icon-fill fallback')),
+      'expected fixed fallback ' + fallback + ' to be rejected'
+    );
+  }
+});
+
+test('accepts inherited icon-fill and currentColor icon-stroke fallbacks', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><path style="fill:var(--icon-fill, inherit);stroke:var(--icon-stroke, currentColor)" d="M1 1h2v2H1z"/></svg>';
+  assert.deepEqual(validateSvgContent(svg, 'public/assets/icons/svg/abilities/sample.svg'), []);
+});
+
+test('rejects fixed icon-stroke fallbacks outside the editor category', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><path style="fill:none;stroke:var(--icon-stroke, #9f9275)" d="M1 1h2v2H1z"/></svg>';
+  assert.ok(
+    validateSvgContent(svg, 'public/assets/icons/svg/ui/sample.svg')
+      .some(message => message.includes('--icon-stroke fallback'))
+  );
+});
+
+test('rejects opaque full-canvas backgrounds in all SVG categories', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M0 0h512v512H0z" fill="#000"/></svg>';
+  assert.ok(
+    validateSvgContent(svg, 'public/assets/icons/svg/abilities/sample.svg')
+      .some(message => message.includes('full-canvas background'))
+  );
+});
