@@ -36,13 +36,20 @@ export const ToolPalette: React.FC = () => {
   const [tokenSearch, setTokenSearch] = useState('');
   const [terrainImages, setTerrainImages] = useState<{ name: string; path: string; url: string }[]>([]);
   const backgroundFileInputRef = useRef<HTMLInputElement | null>(null);
+  const previousRulesetRef = useRef(ruleset);
 
   useEffect(() => {
-    setSelectedStamp(null, 'Tokens');
+    if (previousRulesetRef.current !== ruleset) {
+      previousRulesetRef.current = ruleset;
+      setSelectedStamp(null, 'Tokens');
+    }
+  }, [ruleset, setSelectedStamp]);
+
+  useEffect(() => {
     if (monstersListRuleset !== ruleset) {
       void loadList('enemies', ruleset);
     }
-  }, [monstersListRuleset, ruleset, loadList, setSelectedStamp]);
+  }, [monstersListRuleset, ruleset, loadList]);
 
   const fetchTerrainImages = async () => {
     try {
