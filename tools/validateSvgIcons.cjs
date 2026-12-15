@@ -31,7 +31,7 @@ function hasOpaqueFullCanvasBackground(svgContent) {
 
 function collectPaintValues(svgContent, attributeName) {
   const values = [];
-  const attributePattern = new RegExp('\\b' + attributeName + '\\s*=\\s*(["\\'])(.*?)\\1', 'gi');
+  const attributePattern = new RegExp("\\b" + attributeName + "\\s*=\\s*([\"'])(.*?)\\1", "gi");
   for (const match of svgContent.matchAll(attributePattern)) values.push(match[2].trim());
 
   const stylePattern = /\bstyle\s*=\s*(["'])(.*?)\1/gi;
@@ -111,7 +111,7 @@ function validateSvgDirectory(iconsDirectory) {
   const errors = [];
   for (const filePath of walkSvgFiles(iconsDirectory)) {
     const content = fs.readFileSync(filePath, 'utf8');
-    const relativePath = normalizePath(path.relative(path.dirname(iconsDirectory), filePath));
+    const relativePath = normalizePath(path.join('public/assets/icons/svg', path.relative(iconsDirectory, filePath)));
     validateSvgContent(content, relativePath).forEach(message => {
       errors.push({ file: relativePath, message });
     });
