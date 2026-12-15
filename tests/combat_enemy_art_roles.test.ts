@@ -46,7 +46,7 @@ describe('Combat enemy artwork roles (#422)', () => {
       index: 'elk',
       type: 'beast',
       hit_points: 13,
-      tokenUrl: elkTokenUrl,
+      tokenUrl: tokenOverride,
       imageUrl: tokenOverride,
       portraitUrl: elkPortraitUrl
     });
