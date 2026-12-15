@@ -269,7 +269,8 @@ function isThemeSafePaint(value) {
   const normalized = value.toLowerCase().replace(/\s+/g, '');
   return normalized === 'none' ||
     normalized === 'currentcolor' ||
-    normalized === 'transparent';
+    normalized === 'transparent' ||
+    normalized === 'inherit';
 }
 
 function validateSvgContent(svgContent, filePath, options = {}) {
@@ -288,11 +289,19 @@ function validateSvgContent(svgContent, filePath, options = {}) {
     errors.push('Invalid fill="null" attribute; omit fill to inherit currentColor or use a valid SVG paint value.');
   }
 
-  if (!isEditorIcon) return errors;
+  const themeVariablePattern = /var\(\s*--icon-(fill|stroke)\s*,\s*([^)]*?)\s*\)/gi;
+  for (const match of svgContent.matchAll(themeVariablePattern)) {
+    if (!isThemeSafePaint(match[2])) {
+      errors.push('SVG theme variables must use inherited/currentColor fallbacks; found --icon-' +
+        match[1] + ' fallback: ' + match[2].trim() + '.');
+    }
+  }
 
   if (hasOpaqueFullCanvasBackground(svgContent)) {
-    errors.push('Opaque full-canvas background geometry is not allowed in monochrome editor icons.');
+    errors.push('Opaque full-canvas background geometry is not allowed in icon assets.');
   }
+
+  if (!isEditorIcon) return errors;
 
   if (!isColorException) {
     if (/<style\b/i.test(svgContent)) {
