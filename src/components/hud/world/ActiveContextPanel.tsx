@@ -22,7 +22,7 @@ interface ActiveContextPanelProps {
 export const ActiveContextPanel: React.FC<ActiveContextPanelProps> = ({ displayLocation, loreContent }) => {
   const { gameMode, setIsMonsterProfileOpen, setFocusedItem } = useUIStore();
   const { inspectedLocation, setInspectedLocation } = useWorldStore();
-  const { combatState } = useGameStore();
+  const { combatState, ruleset } = useGameStore();
 
   // Determine active context mode dynamically
   const activeContextType: ActiveContextType = gameMode === 'combat' && combatState.monsters.length > 0
@@ -50,15 +50,19 @@ export const ActiveContextPanel: React.FC<ActiveContextPanelProps> = ({ displayL
               const speedText = monster.speed
                 ? (typeof monster.speed === 'object' ? ((monster.speed as any).walk || '—') : `${(monster.speed as any) * 5} ft`)
                 : '—';
+              const portraitUrl = monster.portraitUrl || monster.imageUrl || monster.tokenUrl;
 
               return (
                 <button
                   key={monster.id}
                   onClick={async () => {
                     const { fetchMonsterData } = await import('../../../services/storageService');
-                    const baseName = monster.type || monster.name.replace(/\s\d+$/, '').replace(/-\d+$/, '').trim().toLowerCase().replace(/\s+/g, '-');
-                    const fullData = await fetchMonsterData(baseName);
-                    setFocusedItem(fullData || monster);
+                    const fullData = monster.index ? await fetchMonsterData(monster.index, ruleset) : null;
+                    setFocusedItem(fullData || {
+                      ...monster,
+                      image: portraitUrl,
+                      imageUrl: portraitUrl
+                    });
                     setIsMonsterProfileOpen(true);
                   }}
                   className="group flex items-center gap-3 p-2 bg-red-50/50 hover:bg-red-100/50 border border-dragon-red/10 hover:border-dragon-red/30 rounded transition-all text-left shadow-sm hover:shadow-md active:scale-[0.98] relative pl-4"
@@ -71,8 +75,8 @@ export const ActiveContextPanel: React.FC<ActiveContextPanelProps> = ({ displayL
                   </div>
 
                   <div className="w-10 h-10 rounded border border-dragon-red/20 overflow-hidden bg-white flex items-center justify-center shrink-0 group-hover:border-dragon-red transition-colors relative">
-                    {monster.imageUrl ? (
-                      <img src={monster.imageUrl} className="w-full h-full object-cover" alt={monster.name} />
+                    {portraitUrl ? (
+                      <img src={portraitUrl} className="w-full h-full object-cover" alt={monster.name} />
                     ) : (
                       <GameIcon name="identity" size={20} color="#8B0000" />
                     )}

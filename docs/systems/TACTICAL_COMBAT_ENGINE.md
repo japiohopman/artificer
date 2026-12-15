@@ -14,6 +14,16 @@ Do not document a feature as implemented solely because a UI placeholder or prot
 
 Combat entities and mechanical definitions should resolve from the canonical Atlas/runtime data. Avoid hard-coded monster, spell, equipment or ability definitions in UI components.
 
+## Monster artwork roles
+
+Atlas enemy records expose two different visual assets: `image` is tactical top-down token artwork, while `imageUrl` is the full portrait/illustration. The combat runtime preserves these roles as:
+
+- `CombatMonster.tokenUrl`: artwork rendered on the tactical board by `CombatGrid` / `Token`.
+- `CombatMonster.imageUrl` (with `portraitUrl` as its explicit alias): portrait artwork used by the hostile roster and MonsterProfile surfaces.
+- Legacy records containing only one artwork URL remain usable: token-path URLs are treated as token art, and a lone portrait falls back as the board image only when no token art exists.
+
+`useGameStore.addMonsterToCombat()` is the normalization boundary for both Atlas records and older combatant shapes. It preserves the canonical Atlas index and must never silently relabel token art as a full portrait or vice versa. Profile lookup uses that canonical index, never the broad creature type.
+
 ## Spatial model
 
 The current tactical convention is:

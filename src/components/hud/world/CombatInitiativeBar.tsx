@@ -24,7 +24,7 @@ export const CombatInitiativeBar: React.FC = () => {
           const isParty = entry.isPlayer || entry.isAlly;
           const character = isParty ? characters.find(candidate => candidate.id === entry.id) : undefined;
           const monster = !character ? monsters.find(candidate => candidate.id === entry.id) : undefined;
-          const avatar = character?.avatarUrl || character?.tokenUrl || monster?.imageUrl;
+          const avatar = character?.avatarUrl || character?.tokenUrl || monster?.imageUrl || monster?.tokenUrl;
 
           return (
             <div
