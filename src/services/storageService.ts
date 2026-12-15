@@ -494,14 +494,23 @@ export async function fetchMonsterList(ruleset?: '2014' | '2024'): Promise<{ nam
   return [];
 }
 
-export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024'): Promise<any> {
+export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024', resolvedJsonPath?: string): Promise<any> {
   const activeRuleset = getActiveRulesetContext(ruleset);
-  const cacheKey = `${activeRuleset}:${index}`;
+  const pathWithoutPublicPrefix = resolvedJsonPath?.startsWith('public/')
+    ? resolvedJsonPath.slice('public/'.length)
+    : resolvedJsonPath;
+  const providedPath = pathWithoutPublicPrefix
+    ? (pathWithoutPublicPrefix.startsWith('/') ? pathWithoutPublicPrefix : '/' + pathWithoutPublicPrefix)
+    : null;
+  const versionFolder = getRulesetVersionFolder(activeRuleset);
+  const expectedVersionPrefix = `/assets/atlas/enemies/json/${versionFolder}/`;
+  if (providedPath && !providedPath.startsWith(expectedVersionPrefix)) return null;
+
+  const cacheKey = `${activeRuleset}:${index}:${providedPath || ''}`;
   if (monsterCache[cacheKey]) return monsterCache[cacheKey];
 
   let data: any = null;
-  let resolvedPath: string | null = null;
-  const versionFolder = getRulesetVersionFolder(ruleset);
+  let resolvedPath: string | null = providedPath;
 
   // Node CLI local filesystem fallback for test environments
   if (typeof window === 'undefined') {
@@ -509,76 +518,84 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024')
       const fs = await import('fs');
       const pathModule = await import('path');
 
-      // 1. Try resolving via version-specific index strictly
-      const indexFileName = `index_${versionFolder}.json`;
-      const versionIndexPath = pathModule.resolve(process.cwd(), `public/assets/atlas/enemies/${indexFileName}`);
-
-      let enemyIndex: any[] = [];
-      if (fs.existsSync(versionIndexPath)) {
-        enemyIndex = JSON.parse(fs.readFileSync(versionIndexPath, 'utf8'));
-      }
-
-      if (enemyIndex.length > 0) {
-        const cleanSearch = index.toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim();
-        const matching = enemyIndex.filter((e: any) =>
-          e.index.toLowerCase() === index.toLowerCase() ||
-          (e.name && e.name.toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim() === cleanSearch)
-        );
-        const versioned = matching.find((e: any) => e.json_path && e.json_path.includes(`/${versionFolder}/`));
-        const entry = versioned || matching[0];
-        if (entry && entry.json_path) {
-          resolvedPath = entry.json_path;
-        }
-      }
-
-      // 2. Direct category subfolder search strictly under versionFolder
       if (!resolvedPath) {
-        const subDir = pathModule.resolve(process.cwd(), `public/assets/atlas/enemies/json/${versionFolder}`);
-        if (fs.existsSync(subDir)) {
-          const cats = fs.readdirSync(subDir);
-          for (const cat of cats) {
-            const cand = pathModule.resolve(subDir, cat, `${index}.json`);
-            if (fs.existsSync(cand)) {
-              resolvedPath = `/assets/atlas/enemies/json/${versionFolder}/${cat}/${index}.json`;
-              break;
-            }
+              // 1. Try resolving via version-specific index strictly
+              if (!resolvedPath) {
+              const indexFileName = `index_${versionFolder}.json`;
+                      const versionIndexPath = pathModule.resolve(process.cwd(), `public/assets/atlas/enemies/${indexFileName}`);
+
+                      let enemyIndex: any[] = [];
+                      if (fs.existsSync(versionIndexPath)) {
+                        enemyIndex = JSON.parse(fs.readFileSync(versionIndexPath, 'utf8'));
+                      }
+
+                      if (enemyIndex.length > 0) {
+                        const cleanSearch = index.toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim();
+                        const matching = enemyIndex.filter((e: any) =>
+                          e.index.toLowerCase() === index.toLowerCase() ||
+                          (e.name && e.name.toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim() === cleanSearch)
+                        );
+                        const versioned = matching.find((e: any) => e.json_path && e.json_path.includes(`/${versionFolder}/`));
+                        const entry = versioned || matching[0];
+                        if (entry && entry.json_path) {
+                          resolvedPath = entry.json_path;
+                        }
+                      }
+
+                      // 2. Direct category subfolder search strictly under versionFolder
+                      if (!resolvedPath) {
+                        const subDir = pathModule.resolve(process.cwd(), `public/assets/atlas/enemies/json/${versionFolder}`);
+                        if (fs.existsSync(subDir)) {
+                          const cats = fs.readdirSync(subDir);
+                          for (const cat of cats) {
+                            const cand = pathModule.resolve(subDir, cat, `${index}.json`);
+                            if (fs.existsSync(cand)) {
+                              resolvedPath = `/assets/atlas/enemies/json/${versionFolder}/${cat}/${index}.json`;
+                              break;
+                            }
+                          }
+                        }
+                      }
+
+
+              }
+
+              if (resolvedPath) {
+                const fullFsPath = pathModule.resolve(process.cwd(), `public${resolvedPath.replace(/^\/?public\//, '/')}`);
+                if (fs.existsSync(fullFsPath)) {
+                  const fileContent = fs.readFileSync(fullFsPath, 'utf8');
+                  data = JSON.parse(fileContent);
+                }
+              }
+            } catch (e) {}
           }
-        }
-      }
 
-      if (resolvedPath) {
-        const fullFsPath = pathModule.resolve(process.cwd(), `public${resolvedPath.replace(/^\/?public\//, '/')}`);
-        if (fs.existsSync(fullFsPath)) {
-          const fileContent = fs.readFileSync(fullFsPath, 'utf8');
-          data = JSON.parse(fileContent);
-        }
-      }
-    } catch (e) {}
-  }
+          // Browser / Network resolution: strictly versioned index first
+          if (!data) {
+            try {
+              const indexFileName = `index_${versionFolder}.json`;
+              let enemyIndex: any[] = [];
+              const indexRes = await fetch(`/assets/atlas/enemies/${indexFileName}`);
+              if (indexRes.ok) {
+                enemyIndex = await indexRes.json();
+              }
 
-  // Browser / Network resolution: strictly versioned index first
-  if (!data) {
-    try {
-      const indexFileName = `index_${versionFolder}.json`;
-      let enemyIndex: any[] = [];
-      const indexRes = await fetch(`/assets/atlas/enemies/${indexFileName}`);
-      if (indexRes.ok) {
-        enemyIndex = await indexRes.json();
-      }
+              if (enemyIndex.length > 0) {
+                const cleanSearch = index.toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim();
+                const matchingEntries = enemyIndex.filter((e: any) =>
+                  e.index.toLowerCase() === index.toLowerCase() ||
+                  (e.name && e.name.toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim() === cleanSearch)
+                );
+                const versionedEntry = matchingEntries.find((e: any) => e.json_path && e.json_path.includes(`/${versionFolder}/`));
+                const entry = versionedEntry || matchingEntries[0];
+                if (entry && entry.json_path) {
+                  resolvedPath = entry.json_path;
+                }
+              }
+            } catch (e) {}
 
-      if (enemyIndex.length > 0) {
-        const cleanSearch = index.toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim();
-        const matchingEntries = enemyIndex.filter((e: any) =>
-          e.index.toLowerCase() === index.toLowerCase() ||
-          (e.name && e.name.toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim() === cleanSearch)
-        );
-        const versionedEntry = matchingEntries.find((e: any) => e.json_path && e.json_path.includes(`/${versionFolder}/`));
-        const entry = versionedEntry || matchingEntries[0];
-        if (entry && entry.json_path) {
-          resolvedPath = entry.json_path;
-        }
+
       }
-    } catch (e) {}
 
     // Iterative fallbacks strictly within current ruleset version folder
     if (!resolvedPath) {
@@ -628,6 +645,16 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024')
     return null;
   }
   if (activeRuleset === '2014' && actualRuleset !== '2014') {
+    return null;
+  }
+
+  if (data.ruleset && data.rulesetContext && data.ruleset !== data.rulesetContext) {
+    return null;
+  }
+  if (
+    (data.ruleset && data.ruleset !== actualRuleset) ||
+    (data.rulesetContext && data.rulesetContext !== actualRuleset)
+  ) {
     return null;
   }
 
