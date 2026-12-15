@@ -284,17 +284,17 @@ export const EditorToolbar: React.FC = () => {
             </button>
             <div className="h-px bg-white/5 my-1" />
             <button onClick={handleSaveMap} className="w-full text-left px-4 py-2 hover:bg-white/5 hover:text-white flex items-center gap-2">
-              <GameIcon name="save_data" size={10} /> Save Map
+              <GameIcon category="editor" name="save" size={10} /> Save Map
             </button>
             <button onClick={() => { setSaveAsName(map.name); setSaveAsModalOpen(true); setFileMenuOpen(false); }} className="w-full text-left px-4 py-2 hover:bg-white/5 hover:text-white flex items-center gap-2">
-              <GameIcon name="save_data" size={10} /> Save As...
+              <GameIcon category="editor" name="save" size={10} /> Save As...
             </button>
             <div className="h-px bg-white/5 my-1" />
             <button onClick={() => fileInputRef.current?.click()} className="w-full text-left px-4 py-2 hover:bg-white/5 hover:text-white flex items-center gap-2">
-              <GameIcon name="panel" size={10} /> Import JSON
+              <GameIcon category="editor" name="paste" size={10} /> Import JSON
             </button>
             <button onClick={handleExportJSON} className="w-full text-left px-4 py-2 hover:bg-white/5 hover:text-white flex items-center gap-2">
-              <GameIcon name="package" size={10} /> Export JSON
+              <GameIcon category="editor" name="copy" size={10} /> Export JSON
             </button>
             <div className="h-px bg-white/5 my-1" />
             <button onClick={handleValidateMap} className="w-full text-left px-4 py-2 hover:bg-white/5 hover:text-white flex items-center gap-2">
@@ -315,16 +315,16 @@ export const EditorToolbar: React.FC = () => {
       {/* Primary Tool Selectors */}
       <div className="flex items-center gap-1.5 bg-black/40 p-1 rounded-lg border border-white/5">
         {[
-          { id: 'select', label: 'Select (V)', icon: 'search' },
-          { id: 'pan', label: 'Pan (Space)', icon: 'panel' },
-          { id: 'wall', label: 'Walls (W)', icon: 'panel' },
-          { id: 'door', label: 'Doors (D)', icon: 'location' },
-          { id: 'room', label: 'Room (R)', icon: 'panel' },
-          { id: 'terrain', label: 'Terrain (T)', icon: 'panel' },
-          { id: 'object', label: 'Stamps (O)', icon: 'package' },
-          { id: 'token', label: 'Tokens (S)', icon: 'identity' },
-          { id: 'measure', label: 'Measure (M)', icon: 'adjust' },
-          { id: 'eraser', label: 'Eraser (E)', icon: 'close' }
+          { id: 'select', label: 'Select (V)', icon: 'select' },
+          { id: 'pan', label: 'Pan (Space)', icon: 'pan' },
+          { id: 'wall', label: 'Walls (W)', icon: 'walls' },
+          { id: 'door', label: 'Doors (D)', icon: 'doors' },
+          { id: 'room', label: 'Room (R)', icon: 'room' },
+          { id: 'terrain', label: 'Terrain (T)', icon: 'terrain' },
+          { id: 'object', label: 'Stamps (O)', icon: 'objects' },
+          { id: 'token', label: 'Tokens (S)', icon: 'tokens' },
+          { id: 'measure', label: 'Measure (M)', icon: 'measure' },
+          { id: 'eraser', label: 'Eraser (E)', icon: 'eraser' }
         ].map((t) => (
           <button
             key={t.id}
@@ -336,7 +336,7 @@ export const EditorToolbar: React.FC = () => {
             }`}
             title={t.label}
           >
-            <GameIcon name={t.icon} size={11} color="currentColor" />
+            <GameIcon category="editor" name={t.icon} size={11} color="currentColor" />
             <span className="hidden md:inline">{t.id}</span>
           </button>
         ))}
@@ -350,6 +350,7 @@ export const EditorToolbar: React.FC = () => {
           className="p-1.5 px-2.5 bg-white/5 hover:bg-white/10 disabled:opacity-20 text-[10px] font-bold uppercase rounded border border-white/5 transition-all text-white/80"
           title="Undo Action (Ctrl+Z)"
         >
+          <GameIcon category="editor" name="undo" size={12} />
           Undo
         </button>
         <button
@@ -358,6 +359,7 @@ export const EditorToolbar: React.FC = () => {
           className="p-1.5 px-2.5 bg-white/5 hover:bg-white/10 disabled:opacity-20 text-[10px] font-bold uppercase rounded border border-white/5 transition-all text-white/80"
           title="Redo Action (Ctrl+Y)"
         >
+          <GameIcon category="editor" name="redo" size={12} />
           Redo
         </button>
       </div>

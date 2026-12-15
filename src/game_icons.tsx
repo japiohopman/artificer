@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ALL_ICONS, IconDefinition } from './lib/iconRegistry.generated';
+import { ALL_ICONS, IconDefinition, SVG_CATEGORIES } from './lib/iconRegistry.generated';
 
 /**
  * Game Icons Registry
@@ -15,6 +15,7 @@ export type GameIconName = keyof typeof GAME_ICONS;
 
 export interface GameIconProps extends React.SVGAttributes<SVGElement> {
   name?: string;
+  category?: string;
   path?: string;
   size?: number;
   width?: number;
@@ -22,6 +23,27 @@ export interface GameIconProps extends React.SVGAttributes<SVGElement> {
   color?: string;
   fallbackName?: GameIconName | string;
   title?: string;
+}
+
+function resolveIconEntry(name: string, category?: string): IconDefinition | string | undefined {
+  const candidates = Array.from(new Set([
+    name,
+    name.replace(/-/g, '_'),
+    name.replace(/_/g, '-')
+  ]));
+
+  const categoryIcons = category ? SVG_CATEGORIES[category] : undefined;
+  if (categoryIcons) {
+    for (const candidate of candidates) {
+      if (categoryIcons[candidate]) return categoryIcons[candidate];
+    }
+  }
+
+  for (const candidate of candidates) {
+    if (GAME_ICONS[candidate]) return GAME_ICONS[candidate];
+  }
+
+  return undefined;
 }
 
 // In-memory cache for fetched SVG inner HTML strings
@@ -42,6 +64,7 @@ function cleanSvgInnerHtml(rawContent: string): string {
 
 export const GameIcon: React.FC<GameIconProps> = ({
   name,
+  category,
   path: directPath,
   className,
   size,
@@ -53,13 +76,14 @@ export const GameIcon: React.FC<GameIconProps> = ({
   fill,
   stroke,
   strokeWidth,
+  style,
   viewBox: customViewBox,
   ...props
 }) => {
-  let iconEntry: IconDefinition | string | undefined = directPath || (name ? GAME_ICONS[name as GameIconName] : undefined);
+  let iconEntry: IconDefinition | string | undefined = directPath || (name ? resolveIconEntry(name, category) : undefined);
 
   if (!iconEntry && fallbackName) {
-    iconEntry = GAME_ICONS[fallbackName as GameIconName];
+    iconEntry = resolveIconEntry(fallbackName, category);
   }
 
   if (!iconEntry) {
@@ -69,6 +93,15 @@ export const GameIcon: React.FC<GameIconProps> = ({
   const w = width || size || 24;
   const h = height || size || 24;
   const fillColor = fill || color;
+  // SVG library assets may declare fill/stroke through --icon-fill and
+  // --icon-stroke. Supply those variables at the renderer boundary so legacy
+  // white/black fallback values can never override the caller's theme colour.
+  const iconStyle = {
+    color,
+    '--icon-fill': fillColor,
+    '--icon-stroke': stroke || color,
+    ...style
+  } as React.CSSProperties;
 
   // Support direct SVG path 'd' strings
   if (typeof iconEntry === 'string' && !iconEntry.startsWith('/assets/')) {
@@ -81,6 +114,7 @@ export const GameIcon: React.FC<GameIconProps> = ({
         stroke={stroke}
         strokeWidth={strokeWidth}
         className={className}
+      style={iconStyle}
         xmlns="http://www.w3.org/2000/svg"
         data-game-tooltip={title}
         aria-label={title}
@@ -138,6 +172,7 @@ export const GameIcon: React.FC<GameIconProps> = ({
         stroke={stroke}
         strokeWidth={strokeWidth}
         className={className}
+        style={iconStyle}
         xmlns="http://www.w3.org/2000/svg"
         data-game-tooltip={title}
         aria-label={title}
@@ -155,6 +190,7 @@ export const GameIcon: React.FC<GameIconProps> = ({
       stroke={stroke}
       strokeWidth={strokeWidth}
       className={className}
+        style={iconStyle}
       xmlns="http://www.w3.org/2000/svg"
       data-game-tooltip={title}
       aria-label={title}
@@ -169,7 +205,6 @@ export const GameIcon: React.FC<GameIconProps> = ({
  * Useful for components that expect a Lucide-style icon component.
  * @deprecated Use GameIcon directly with path or specific icon imports.
  */
-export function getIcon(_category: string, name: string) {
-  const iconName = name.replace(/-/g, '_') as GameIconName;
-  return (props: any) => <GameIcon name={iconName} {...props} />;
+export function getIcon(category: string, name: string) {
+  return (props: any) => <GameIcon category={category} name={name} {...props} />;
 }

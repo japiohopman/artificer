@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Lightbulb } from 'lucide-react';
 import { useAtlasStore } from '../../store/useAtlasStore';
 import { useUIStore } from '../../store/useUIStore';
 import { playModalCloseSound, playClickSound } from '../../services/storageService';
@@ -160,11 +159,11 @@ export const DevKit: React.FC<DevKitProps> = ({
           {/* Secondary Header: Tab Manager */}
           <div className="bg-[#1e1e1e] flex items-center border-b border-white/5 overflow-x-auto scrollbar-none">
             {[
-              { id: 'inspectors', icon: (props: any) => <GameIcon name="save_data" {...props} />, label: 'INSPECTORS' },
-              { id: 'generators', icon: (props: any) => <GameIcon name="magic_effect" {...props} />, label: 'GENERATORS' },
-              { id: 'testers', icon: (props: any) => <GameIcon name="users" {...props} />, label: 'TESTERS' },
-              { id: 'audio_lab', icon: (props: any) => <GameIcon name="adjust" {...props} />, label: 'AUDIO LAB' },
-              { id: 'hue_lamps', icon: (props: any) => <span className={props.className}><Lightbulb size={12} /></span>, label: 'HUE LAMPS' }
+              { id: 'inspectors', icon: 'inspectors', label: 'INSPECTORS' },
+              { id: 'generators', icon: 'generators', label: 'GENERATORS' },
+              { id: 'testers', icon: 'combat-tester', label: 'TESTERS' },
+              { id: 'audio_lab', icon: 'audio-lab', label: 'AUDIO LAB' },
+              { id: 'hue_lamps', icon: 'hue-lamps', label: 'HUE LAMPS' }
             ].map(tab => (
               <button 
                 key={tab.id}
@@ -179,7 +178,7 @@ export const DevKit: React.FC<DevKitProps> = ({
                 }`}
                 title={tab.label}
               >
-                <tab.icon size={12} className={activeTab === tab.id ? 'text-dragon-red' : 'opacity-50'} />
+                <GameIcon category="editor" name={tab.icon} size={12} className={activeTab === tab.id ? 'text-dragon-red' : 'opacity-50'} />
                 {tab.label}
                 {activeTab === tab.id && (
                   <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-dragon-red" />
