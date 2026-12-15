@@ -72,11 +72,11 @@ const createMap = (tokens: Array<Record<string, any>>) => ({
 const loaders = (
   entries: ReturnType<typeof createEntry>[],
   records: Record<string, any>,
-  onLoad?: (index: string, ruleset: Ruleset) => void
+  onLoad?: (index: string, ruleset: Ruleset, jsonPath?: string) => void
 ) => ({
   loadMonsterList: async (_ruleset: Ruleset) => entries,
-  loadMonsterData: async (index: string, ruleset: Ruleset) => {
-    onLoad?.(index, ruleset);
+  loadMonsterData: async (index: string, ruleset: Ruleset, jsonPath?: string) => {
+    onLoad?.(index, ruleset, jsonPath);
     return records[ruleset + ':' + index] ?? null;
   }
 });
@@ -399,4 +399,136 @@ describe('BattleMap canonical Atlas hydration (#436)', () => {
     expect(record.imageUrl).toBe('/assets/atlas/enemies/images/goblin.webp');
     expect(record.image).toBe('/assets/atlas/enemies/tokens/humanoid/Goblin.webp');
   });
+  it('rejects ambiguous human-readable Atlas aliases but keeps exact canonical IDs selectable', async () => {
+    const entries = [
+      createEntry('2024', 'dmgillusorycreat', 'Illusory Creature'),
+      createEntry('2024', 'phbilucreature00', 'Illusory Creature')
+    ];
+    const aliasMap = createMap([
+      { id: 'legacy-alias', name: 'Illusory Creature', index: 'illusory-creature', type: 'enemy', x: 4, y: 4, size: 'Medium' }
+    ]);
+    let aliasRecordLoads = 0;
+    await expect(hydrateBattleMapToCombatGrid(
+      aliasMap,
+      '2024',
+      loaders(entries, {}, () => { aliasRecordLoads += 1; })
+    )).rejects.toThrow(/matches 2 records/i);
+    expect(aliasRecordLoads).toBe(0);
+
+    const exactMap = createMap([
+      { id: 'exact-id', name: 'Illusory Creature', index: 'dmgillusorycreat', type: 'enemy', x: 4, y: 4, size: 'Medium' }
+    ]);
+    const exactRecord = createRecord('2024', 'dmgillusorycreat');
+    const exactResult = await hydrateBattleMapToCombatGrid(
+      exactMap,
+      '2024',
+      loaders(entries, { ['2024:dmgillusorycreat']: exactRecord })
+    );
+    expect(exactResult.monsters[0].index).toBe('dmgillusorycreat');
+  });
+
+  it('passes the canonical JSON path from the resolved ruleset index to the record loader', async () => {
+    const entry = createEntry('2014', goblinIndex, 'goblin');
+    let loadedPath: string | undefined;
+    const result = await hydrateBattleMapToCombatGrid(
+      createMap([{ id: 'path-token', name: 'Goblin', index: goblinIndex, type: 'enemy', x: 3, y: 3, size: 'Small' }]),
+      '2014',
+      loaders([entry], { ['2014:' + goblinIndex]: createRecord('2014', goblinIndex) },
+        (_index, _ruleset, jsonPath) => { loadedPath = jsonPath; })
+    );
+    expect(result.monsters).toHaveLength(1);
+    expect(loadedPath).toBe(entry.path);
+  });
+
+  it('rejects records whose ruleset and rulesetContext metadata conflict', async () => {
+    const conflict = createRecord('2014', goblinIndex, {
+      ruleset: '2014',
+      rulesetContext: '2024'
+    });
+    await expect(hydrateBattleMapToCombatGrid(
+      createMap([{ id: 'conflict-token', name: 'Goblin', index: goblinIndex, type: 'enemy', x: 3, y: 3, size: 'Small' }]),
+      '2014',
+      loaders([createEntry('2014', goblinIndex, 'goblin')], { ['2014:' + goblinIndex]: conflict })
+    )).rejects.toThrow(/conflicting ruleset metadata/i);
+  });
+
+  it('rejects an attack whose only damage dice is after the first damage entry', async () => {
+    const malformedAttack = createRecord('2014', goblinIndex, {
+      actions: [{ name: 'Malformed attack', damage: [{}, { damage_dice: '1d6' }] }]
+    });
+    await expect(hydrateBattleMapToCombatGrid(
+      createMap([{ id: 'bad-damage-token', name: 'Goblin', index: goblinIndex, type: 'enemy', x: 3, y: 3, size: 'Small' }]),
+      '2014',
+      loaders([createEntry('2014', goblinIndex, 'goblin')], { ['2014:' + goblinIndex]: malformedAttack })
+    )).rejects.toThrow(/no canonical attack action/i);
+  });
+
+  it('rejects duplicate creature token IDs before loading any Atlas record', async () => {
+    let recordLoads = 0;
+    const map = createMap([
+      { id: 'duplicate-creature', name: 'Goblin', index: goblinIndex, type: 'enemy', x: 2, y: 2, size: 'Small' },
+      { id: 'duplicate-creature', name: 'Hobgoblin', index: goblinIndex, type: 'enemy', x: 3, y: 3, size: 'Medium' }
+    ]);
+    await expect(hydrateBattleMapToCombatGrid(
+      map,
+      '2014',
+      loaders([createEntry('2014', goblinIndex, 'goblin')], { ['2014:' + goblinIndex]: createRecord('2014', goblinIndex) },
+        () => { recordLoads += 1; })
+    )).rejects.toThrow(/duplicate creature token ID/i);
+    expect(recordLoads).toBe(0);
+  });
+
+  it('uses canonical Tiny size for a dragon and falls back to type only when size is absent', () => {
+    const previousAtlasState = useAtlasStore.getState();
+    const previousEditorState = useEditorStore.getState();
+    const previousGameState = useGameStore.getState();
+    try {
+      useGameStore.setState({ ruleset: '2014' });
+      useAtlasStore.setState({
+        monstersList: [{ name: 'Pseudodragon', index: 'tiny-dragon', type: 'dragon', size: 'Tiny' }],
+        monstersListRuleset: '2014'
+      });
+      useEditorStore.setState({
+        map: { ...previousEditorState.map, tokens: [] },
+        selectedStampIndex: 'tiny-dragon',
+        selectedStampCategory: 'Tokens'
+      });
+      placeSelectedTokenAt(2, 2);
+      expect(useEditorStore.getState().map.tokens[0].size).toBe('Medium');
+
+      useAtlasStore.setState({
+        monstersList: [{ name: 'Dragon Without Size', index: 'unknown-size-dragon', type: 'dragon' }],
+        monstersListRuleset: '2014'
+      });
+      useEditorStore.setState({
+        map: { ...useEditorStore.getState().map, tokens: [] },
+        selectedStampIndex: 'unknown-size-dragon',
+        selectedStampCategory: 'Tokens'
+      });
+      placeSelectedTokenAt(4, 4);
+      expect(useEditorStore.getState().map.tokens[0].size).toBe('Large');
+    } finally {
+      useAtlasStore.setState(previousAtlasState);
+      useEditorStore.setState(previousEditorState);
+      useGameStore.setState(previousGameState);
+    }
+  });
+
+  it('keeps failed Atlas list loads retryable and guards async editor/tester requests', () => {
+    const atlasSource = readFileSync(join(process.cwd(), 'src/store/useAtlasStore.ts'), 'utf8');
+    const paletteSource = readFileSync(join(process.cwd(), 'src/components/devkit/BattleMapEditor/components/ToolPalette.tsx'), 'utf8');
+    const editorSource = readFileSync(join(process.cwd(), 'src/components/devkit/BattleMapEditor/BattleMapEditor.tsx'), 'utf8');
+    const testerSource = readFileSync(join(process.cwd(), 'src/components/devkit/CombatTester.tsx'), 'utf8');
+
+    expect(atlasSource).toContain('monstersListRuleset: richList.length > 0 ? activeRuleset : null');
+    expect(atlasSource).toContain('monstersListRuleset: richMonsters.length > 0 ? activeRuleset : null');
+    expect(paletteSource).toContain('previousRulesetRef.current !== ruleset');
+    expect(paletteSource).toContain('if (monstersListRuleset !== ruleset)');
+    expect(editorSource).toContain('deploymentRequestId.current');
+    expect(editorSource).toContain('isCurrentDeployment()');
+    expect(testerSource).toContain('customMapRequestId.current');
+    expect(testerSource).toContain('spellListRequestId.current');
+    expect(testerSource).toContain('isCurrentRequest()');
+  });
+
 });
