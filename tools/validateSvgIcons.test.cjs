@@ -40,7 +40,7 @@ test('rejects an opaque full-canvas path with inherited group fill', () => {
 });
 
 test('accepts full-canvas geometry with inherited zero fill opacity', () => {
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><g fill="#111" fill-opacity="0"><rect width="512" height="512"/></g></svg>';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><g fill="currentColor" fill-opacity="0"><rect width="512" height="512"/></g></svg>';
   assert.deepEqual(validateSvgContent(svg, iconPath), []);
 });
 
