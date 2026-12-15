@@ -484,11 +484,11 @@ const cleanupCombatOnlyAllyCharacters = (characterIds?: ReadonlySet<string>) => 
   }
 };
 
-const isEnemyTokenArtworkUrl = (value: unknown): value is string =>
-  typeof value === 'string' && (
-    /(?:^|\\/)(?:enemies\\/)?tokens(?:\\/|$)/i.test(value) ||
-    /%2f(?:enemies%2f)?tokens%2f/i.test(value)
-  );
+const isEnemyTokenArtworkUrl = (value: unknown): value is string => {
+  if (typeof value !== 'string') return false;
+  const normalized = value.toLowerCase();
+  return normalized.includes('/tokens/') || normalized.includes('%2ftokens%2f');
+};
 
 const resolveCombatantArtwork = (monster: any): {
   imageUrl?: string;
