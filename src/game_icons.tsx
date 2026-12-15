@@ -76,6 +76,7 @@ export const GameIcon: React.FC<GameIconProps> = ({
   fill,
   stroke,
   strokeWidth,
+  style,
   viewBox: customViewBox,
   ...props
 }) => {
@@ -92,6 +93,15 @@ export const GameIcon: React.FC<GameIconProps> = ({
   const w = width || size || 24;
   const h = height || size || 24;
   const fillColor = fill || color;
+  // SVG library assets may declare fill/stroke through --icon-fill and
+  // --icon-stroke. Supply those variables at the renderer boundary so legacy
+  // white/black fallback values can never override the caller's theme colour.
+  const iconStyle = {
+    color,
+    '--icon-fill': fillColor,
+    '--icon-stroke': stroke || color,
+    ...style
+  } as React.CSSProperties;
 
   // Support direct SVG path 'd' strings
   if (typeof iconEntry === 'string' && !iconEntry.startsWith('/assets/')) {
@@ -104,6 +114,7 @@ export const GameIcon: React.FC<GameIconProps> = ({
         stroke={stroke}
         strokeWidth={strokeWidth}
         className={className}
+        style={iconStyle}
         xmlns="http://www.w3.org/2000/svg"
         data-game-tooltip={title}
         aria-label={title}
@@ -161,6 +172,7 @@ export const GameIcon: React.FC<GameIconProps> = ({
         stroke={stroke}
         strokeWidth={strokeWidth}
         className={className}
+        style={iconStyle}
         xmlns="http://www.w3.org/2000/svg"
         data-game-tooltip={title}
         aria-label={title}
@@ -178,6 +190,7 @@ export const GameIcon: React.FC<GameIconProps> = ({
       stroke={stroke}
       strokeWidth={strokeWidth}
       className={className}
+        style={iconStyle}
       xmlns="http://www.w3.org/2000/svg"
       data-game-tooltip={title}
       aria-label={title}
