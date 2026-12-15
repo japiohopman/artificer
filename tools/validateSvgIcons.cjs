@@ -22,10 +22,13 @@ function hasOpaqueFullCanvasBackground(svgContent) {
     }
 
     if (!/^<rect\b/i.test(tag)) return false;
+    const x = (tag.match(/\bx\s*=\s*(["'])(.*?)\1/i) || [])[2] || '0';
+    const y = (tag.match(/\by\s*=\s*(["'])(.*?)\1/i) || [])[2] || '0';
     const width = (tag.match(/\bwidth\s*=\s*(["'])(.*?)\1/i) || [])[2];
     const height = (tag.match(/\bheight\s*=\s*(["'])(.*?)\1/i) || [])[2];
+    const isCanvasOrigin = Number(x) === 0 && Number(y) === 0;
     const isCanvasSize = (width === '512' || width === '100%') && (height === '512' || height === '100%');
-    return isCanvasSize && !/\bfill\s*=\s*(["'])(?:none|transparent)\1/i.test(tag);
+    return isCanvasOrigin && isCanvasSize && !/\bfill\s*=\s*(["'])(?:none|transparent)\1/i.test(tag);
   });
 }
 
@@ -52,8 +55,7 @@ function isThemeSafePaint(value) {
   const normalized = value.toLowerCase().replace(/\s+/g, '');
   return normalized === 'none' ||
     normalized === 'currentcolor' ||
-    normalized === 'transparent' ||
-    normalized.startsWith('url(');
+    normalized === 'transparent';
 }
 
 /**
