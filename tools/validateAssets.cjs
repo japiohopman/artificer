@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Validator } = require('jsonschema');
+const { validateSvgDirectory } = require('./validateSvgIcons.cjs');
 
 const PROJECT_ROOT = path.join(__dirname, '..');
 const BASE_DIR = path.join(PROJECT_ROOT, 'public/assets/atlas');
@@ -371,6 +372,9 @@ if (fs.existsSync(BASE_DIR)) {
 } else {
   console.error(`Base directory not found: ${BASE_DIR}`);
 }
+
+const svgIconErrors = validateSvgDirectory(path.join(PROJECT_ROOT, 'public/assets/icons/svg'));
+svgIconErrors.forEach(({ file, message }) => logError(file, message));
 
 console.log('\n--- Validation Summary ---');
 console.log(`Total Errors: ${errors.length}`);
