@@ -12,16 +12,24 @@ import { useUIStore } from '../../../store/useUIStore';
 export const BattleMapEditor: React.FC = () => {
   const { map } = useEditorStore();
   const setGameMode = useUIStore((state) => state.setGameMode);
-  const ruleset = useGameStore(state => state.ruleset);
+  const deploymentRequestId = React.useRef(0);
 
   const handleBakeToRuntime = async () => {
+    const requestId = ++deploymentRequestId.current;
+    const requestedRuleset = useGameStore.getState().ruleset || '2014';
+    const isCurrentDeployment = () =>
+      requestId === deploymentRequestId.current &&
+      (useGameStore.getState().ruleset || '2014') === requestedRuleset;
+
     try {
-      const runtimeRep = await hydrateBattleMapToCombatGrid(map, ruleset);
+      const runtimeRep = await hydrateBattleMapToCombatGrid(map, requestedRuleset);
+      if (!isCurrentDeployment()) return;
       const spawnPos = runtimeRep.partySpawnPos;
       if (!isValidGridCoordinate(spawnPos, runtimeRep.grid)) {
         alert(`Cannot deploy BattleMap [${map.name}]: add a valid player spawn token or entrance point inside the map bounds.`);
         return;
       }
+      if (!isCurrentDeployment()) return;
       await useGameStore.getState().loadCombatMap({
         grid: runtimeRep.grid,
         monsters: runtimeRep.monsters,
@@ -29,6 +37,7 @@ export const BattleMapEditor: React.FC = () => {
         walls: runtimeRep.walls,
         partySpawnPos: spawnPos
       });
+      if (!isCurrentDeployment()) return;
 
       // The HUD starts initiative when game mode becomes combat and the map loader
       // deliberately leaves initiative empty when deploying from exploration.
@@ -37,6 +46,7 @@ export const BattleMapEditor: React.FC = () => {
       }
       alert(`Successfully deployed BattleMap [${map.name}] to tactical combat.`);
     } catch (error) {
+      if (!isCurrentDeployment()) return;
       const message = error instanceof Error ? error.message : String(error);
       alert(`Failed to deploy BattleMap [${map.name}]: ${message}`);
     }
