@@ -43,6 +43,10 @@ jobs:
         # index/filename consistency, and asset path existence.
         run: npm run validate:assets
 
+      - name: Test SVG icon validator
+        # Exercises inherited paint, background geometry, and theme-safety rules.
+        run: npm run test:icons
+
       - name: Verify workflow contracts
         run: npm run test:workflow
 
