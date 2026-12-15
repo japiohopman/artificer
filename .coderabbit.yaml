@@ -2,8 +2,10 @@ reviews:
   path_filters:
     - "**/*.svg"
   path_instructions:
-    - path: "public/assets/icons/svg/editor/**/*.svg"
+    - path: "public/assets/icons/svg/**/*.svg"
       instructions: |
-        These editor icons are monochrome UI assets rendered through GameIcon.
-        Flag opaque full-canvas backgrounds, hard-coded white/black fills or strokes, and fixed-color gradients.
-        Preserve viewBox proportions and path geometry.
+        Review these as reusable icon assets rendered through GameIcon.
+        Monochrome fill artwork should inherit the caller's theme color; --icon-fill and --icon-stroke fallbacks must be theme-safe (inherit, currentColor, none, or transparent), never fixed white or black.
+        Outline icons must preserve explicit fill="none" and use currentColor for their stroke.
+        Preserve intentional semantic accent colors and genuinely multicolour artwork; do not strip meaningful red or other intrinsic details.
+        Flag opaque full-canvas backgrounds, fixed theme-variable fallbacks, malformed SVG, and changes to viewBox proportions or path geometry.
