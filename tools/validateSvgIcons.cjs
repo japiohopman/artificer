@@ -10,43 +10,202 @@ function normalizePath(filePath) {
   return String(filePath).replace(/\\/g, '/').replace(/^\.?\//, '');
 }
 
-function hasOpaqueFullCanvasBackground(svgContent) {
-  const tags = svgContent.match(/<(?:path|rect)\b[^>]*>/gi) || [];
-  return tags.some(tag => {
-    const pathData = (tag.match(/\bd\s*=\s*(["'])(.*?)\1/i) || [])[2] || '';
-    const normalizedPath = pathData.replace(/[\s,]+/g, '').toLowerCase();
-    const isFullCanvasPath = normalizedPath === 'm00h512v512h0z';
+function parseAttributes(tag) {
+  const attributes = {};
+  const pattern = /([^\s=]+)\s*=\s*(["'])(.*?)\2/g;
+  for (const match of tag.matchAll(pattern)) {
+    attributes[match[1].toLowerCase()] = match[3];
+  }
+  return attributes;
+}
 
-    if (isFullCanvasPath) {
-      return !/\bfill\s*=\s*(["'])(?:none|transparent)\1/i.test(tag);
+function parseStyleDeclarations(style) {
+  const declarations = {};
+  for (const declaration of String(style || '').split(';')) {
+    const separator = declaration.indexOf(':');
+    if (separator < 0) continue;
+    const name = declaration.slice(0, separator).trim().toLowerCase();
+    const value = declaration.slice(separator + 1).trim();
+    if (name) declarations[name] = value;
+  }
+  return declarations;
+}
+
+function effectiveProperty(attributes, declarations, property, inheritedValue) {
+  if (Object.prototype.hasOwnProperty.call(declarations, property)) {
+    return declarations[property];
+  }
+  if (Object.prototype.hasOwnProperty.call(attributes, property)) {
+    return attributes[property];
+  }
+  return inheritedValue;
+}
+
+function isTransparentPaint(fill, fillOpacity, opacity) {
+  const normalizedFill = String(fill || '').toLowerCase().replace(/\s+/g, '');
+  if (normalizedFill === 'none' || normalizedFill === 'transparent') return true;
+
+  const parseOpacity = value => {
+    if (value === undefined || value === null || value === '') return 1;
+    const normalized = String(value).trim();
+    const number = normalized.endsWith('%')
+      ? Number(normalized.slice(0, -1)) / 100
+      : Number(normalized);
+    return Number.isFinite(number) ? number : 1;
+  };
+
+  return parseOpacity(fillOpacity) === 0 || opacity === 0;
+}
+
+function isFullCanvasRectanglePath(pathData) {
+  const tokens = String(pathData || '').match(/[a-zA-Z]|[-+]?(?:\d*\.)?\d+(?:e[-+]?\d+)?/gi) || [];
+  if (tokens.length === 0) return false;
+
+  let index = 0;
+  let command = null;
+  let x = 0;
+  let y = 0;
+  let subpathStart = null;
+  let points = [];
+
+  const isCommand = token => /^[a-z]$/i.test(token);
+  const closeSubpath = () => {
+    if (!subpathStart || points.length < 4) return false;
+    const unique = new Set(points.map(point => point[0] + ',' + point[1]));
+    if (unique.size !== 4) return false;
+    const expected = new Set(['0,0', '512,0', '512,512', '0,512']);
+    return [...unique].every(point => expected.has(point));
+  };
+
+  while (index < tokens.length) {
+    if (isCommand(tokens[index])) {
+      command = tokens[index++];
+      if (command.toLowerCase() === 'z') {
+        if (subpathStart) {
+          points.push(subpathStart);
+          if (closeSubpath()) return true;
+          x = subpathStart[0];
+          y = subpathStart[1];
+        }
+        command = null;
+        subpathStart = null;
+        points = [];
+        continue;
+      }
     }
 
-    if (!/^<rect\b/i.test(tag)) return false;
-    const x = (tag.match(/\bx\s*=\s*(["'])(.*?)\1/i) || [])[2] || '0';
-    const y = (tag.match(/\by\s*=\s*(["'])(.*?)\1/i) || [])[2] || '0';
-    const width = (tag.match(/\bwidth\s*=\s*(["'])(.*?)\1/i) || [])[2];
-    const height = (tag.match(/\bheight\s*=\s*(["'])(.*?)\1/i) || [])[2];
-    const isCanvasOrigin = Number(x) === 0 && Number(y) === 0;
-    const isCanvasSize = (width === '512' || width === '100%') && (height === '512' || height === '100%');
-    return isCanvasOrigin && isCanvasSize && !/\bfill\s*=\s*(["'])(?:none|transparent)\1/i.test(tag);
-  });
+    if (!command || index >= tokens.length || isCommand(tokens[index])) continue;
+
+    const relative = command === command.toLowerCase();
+    const operation = command.toUpperCase();
+    let nextX = x;
+    let nextY = y;
+
+    if (operation === 'M' || operation === 'L') {
+      if (index + 1 >= tokens.length || isCommand(tokens[index + 1])) return false;
+      const a = Number(tokens[index++]);
+      const b = Number(tokens[index++]);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+      nextX = relative ? x + a : a;
+      nextY = relative ? y + b : b;
+      if (operation === 'M') {
+        subpathStart = [nextX, nextY];
+        points = [subpathStart];
+        command = relative ? 'l' : 'L';
+      } else {
+        points.push([nextX, nextY]);
+      }
+    } else if (operation === 'H') {
+      const a = Number(tokens[index++]);
+      if (!Number.isFinite(a)) return false;
+      nextX = relative ? x + a : a;
+      points.push([nextX, nextY]);
+    } else if (operation === 'V') {
+      const a = Number(tokens[index++]);
+      if (!Number.isFinite(a)) return false;
+      nextY = relative ? y + a : a;
+      points.push([nextX, nextY]);
+    } else {
+      // Only line-based rectangle paths are interpreted as canvas backgrounds.
+      return false;
+    }
+
+    x = nextX;
+    y = nextY;
+  }
+
+  return false;
+}
+
+function hasOpaqueFullCanvasBackground(svgContent) {
+  const source = String(svgContent || '').replace(/<!--[\s\S]*?-->/g, '');
+  const tagPattern = /<\/?([a-z][\w:-]*)\b[^>]*>/gi;
+  const stack = [];
+  let match;
+
+  while ((match = tagPattern.exec(source)) !== null) {
+    const tag = match[0];
+    const name = match[1].toLowerCase();
+    const isClosing = /^<\//.test(tag);
+
+    if (isClosing) {
+      for (let i = stack.length - 1; i >= 0; i--) {
+        const popped = stack.pop();
+        if (popped.name === name) break;
+      }
+      continue;
+    }
+
+    const attributes = parseAttributes(tag);
+    const declarations = parseStyleDeclarations(attributes.style);
+    const parent = stack.length ? stack[stack.length - 1] : {
+      name: '',
+      fill: 'black',
+      fillOpacity: '1',
+      opacity: 1
+    };
+
+    const fill = effectiveProperty(attributes, declarations, 'fill', parent.fill);
+    const fillOpacity = effectiveProperty(attributes, declarations, 'fill-opacity', parent.fillOpacity);
+    const localOpacity = effectiveProperty(attributes, declarations, 'opacity', '1');
+    const parsedOpacity = Number(String(localOpacity).replace(/%$/, value => value ? '' : ''));
+    const opacity = parent.opacity * (Number.isFinite(parsedOpacity) ? parsedOpacity : 1);
+
+    if (name === 'path' || name === 'rect') {
+      let isCanvasGeometry = false;
+      if (name === 'path') {
+        isCanvasGeometry = isFullCanvasRectanglePath(attributes.d);
+      } else {
+        const x = attributes.x === undefined ? 0 : Number(attributes.x);
+        const y = attributes.y === undefined ? 0 : Number(attributes.y);
+        const width = attributes.width;
+        const height = attributes.height;
+        isCanvasGeometry =
+          x === 0 && y === 0 &&
+          (width === '512' || width === '100%') &&
+          (height === '512' || height === '100%');
+      }
+
+      if (isCanvasGeometry && !isTransparentPaint(fill, fillOpacity, opacity)) return true;
+    }
+
+    if (!/\/\s*>$/.test(tag)) {
+      stack.push({ name, fill, fillOpacity, opacity });
+    }
+  }
+
+  return false;
 }
 
 function collectPaintValues(svgContent, attributeName) {
   const values = [];
-  const attributePattern = new RegExp("\\b" + attributeName + "\\s*=\\s*([\"'])(.*?)\\1", "gi");
+  const attributePattern = new RegExp('\\b' + attributeName + '\\s*=\\s*(["\\'])(.*?)\\1', 'gi');
   for (const match of svgContent.matchAll(attributePattern)) values.push(match[2].trim());
 
   const stylePattern = /\bstyle\s*=\s*(["'])(.*?)\1/gi;
   for (const match of svgContent.matchAll(stylePattern)) {
-    const declarations = match[2].split(';');
-    declarations.forEach(declaration => {
-      const pair = declaration.split(':');
-      if (pair.length < 2) return;
-      if (pair[0].trim().toLowerCase() === attributeName.toLowerCase()) {
-        values.push(pair.slice(1).join(':').trim());
-      }
-    });
+    const declarations = parseStyleDeclarations(match[2]);
+    if (declarations[attributeName]) values.push(declarations[attributeName]);
   }
   return values;
 }
@@ -58,11 +217,6 @@ function isThemeSafePaint(value) {
     normalized === 'transparent';
 }
 
-/**
- * Validates one SVG string.
- * options.exceptions can be supplied by tests; production uses the explicit
- * EDITOR_SVG_EXCEPTIONS allow-list above.
- */
 function validateSvgContent(svgContent, filePath, options = {}) {
   const errors = [];
   const normalizedPath = normalizePath(filePath);
@@ -86,6 +240,10 @@ function validateSvgContent(svgContent, filePath, options = {}) {
   }
 
   if (!isColorException) {
+    if (/<style\b/i.test(svgContent)) {
+      errors.push('Embedded <style> elements are not allowed in monochrome editor icons; use theme-safe presentation attributes or inline styles.');
+    }
+
     for (const attributeName of ['fill', 'stroke']) {
       const hardCoded = collectPaintValues(svgContent, attributeName).filter(value => !isThemeSafePaint(value));
       if (hardCoded.length > 0) {
