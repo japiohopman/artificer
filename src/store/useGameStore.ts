@@ -504,8 +504,8 @@ const resolveCombatantArtwork = (monster: any): {
   // arrives through image. Classify legacy URLs without allowing token art to become
   // the roster/profile illustration.
   const tokenUrl =
-    (imageUrl && isEnemyTokenArtworkUrl(imageUrl) ? imageUrl : undefined) ||
     explicitTokenUrl ||
+    (imageUrl && isEnemyTokenArtworkUrl(imageUrl) ? imageUrl : undefined) ||
     (legacyImage && isEnemyTokenArtworkUrl(legacyImage) ? legacyImage : undefined);
 
   const portraitUrl =
