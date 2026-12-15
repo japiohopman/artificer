@@ -1,5 +1,6 @@
 import { useEditorStore } from '../state/editorStore';
 import { useAtlasStore } from '../../../../store/useAtlasStore';
+import { useGameStore } from '../../../../store/useGameStore';
 import { findWallAt, findObjectAt, findTokenAt } from '../geometry/hitTesting';
 import { ToolContext } from './toolDispatcher';
 
@@ -139,22 +140,56 @@ export const handleObjectDown = (ctx: ToolContext) => {
 };
 
 // --- TOKEN TOOL ---
-export const handleTokenDown = (ctx: ToolContext) => {
-  const store = useEditorStore.getState();
-  if (!store.selectedStampIndex) return;
+export const placeSelectedTokenAt = (x: number, y: number) => {
+  const editor = useEditorStore.getState();
+  const selectedStampIndex = editor.selectedStampIndex;
+  if (!selectedStampIndex) return;
 
-  const monstersList = useAtlasStore.getState().monstersList;
-  const foundMonster = monstersList.find(m => m.name === store.selectedStampIndex || m.index === store.selectedStampIndex);
+  if (selectedStampIndex === 'Player Spawn') {
+    editor.addToken({
+      name: 'Party Spawn Point',
+      type: 'player',
+      x,
+      y,
+      size: 'Medium'
+    });
+    return;
+  }
 
-  store.addToken({
-    name: foundMonster ? foundMonster.name : store.selectedStampIndex,
-    index: foundMonster ? foundMonster.index : undefined,
-    type: store.selectedStampIndex === 'Player Spawn' ? 'player' : 'enemy',
-    x: ctx.gridPos.x,
-    y: ctx.gridPos.y,
-    size: foundMonster?.type === 'dragon' || foundMonster?.type === 'giant' ? 'Large' : 'Medium',
-    imageUrl: foundMonster ? foundMonster.imageUrl : undefined
+  // Atlas selection is an index, never a display-name or hardcoded token label.
+  const atlasState = useAtlasStore.getState();
+  const activeRuleset = useGameStore.getState().ruleset || '2014';
+  if (atlasState.monstersListRuleset !== activeRuleset) {
+    console.error('Cannot place BattleMap token: the ' + activeRuleset + ' Atlas list is still loading.');
+    return;
+  }
+  const monster = atlasState.monstersList.find(entry => entry.index === selectedStampIndex);
+  if (!monster) {
+    console.error('Cannot place BattleMap token: no active-ruleset Atlas entry for index "' + selectedStampIndex + '".');
+    return;
+  }
+
+  const atlasSize = String((monster as any).size || '').toLowerCase();
+  const largeBySize = ['large', 'huge', 'gargantuan'].includes(atlasSize);
+  const largeByCreatureType = monster.type === 'dragon' || monster.type === 'giant';
+  const tokenSize = atlasSize
+    ? (largeBySize ? 'Large' : 'Medium')
+    : (largeByCreatureType ? 'Large' : 'Medium');
+
+  editor.addToken({
+    name: monster.name,
+    index: monster.index,
+    type: 'enemy',
+    x,
+    y,
+    size: tokenSize,
+    // The enemy index's image field is the tactical token artwork; imageUrl is the portrait.
+    imageUrl: (monster as any).image || undefined
   });
+};
+
+export const handleTokenDown = (ctx: ToolContext) => {
+  placeSelectedTokenAt(ctx.gridPos.x, ctx.gridPos.y);
 };
 
 // --- MEASURE TOOL ---

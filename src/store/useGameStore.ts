@@ -47,6 +47,11 @@ export interface CombatMonster {
   x: number;
   y: number;
   imageUrl?: string;
+  tokenUrl?: string;
+  portraitUrl?: string;
+  senses?: Record<string, any>;
+  speedData?: Record<string, any>;
+  creatureSize?: string;
   awareness: 'idle' | 'alert' | 'combat';
   viewDirection: number; // 0:N, 1:E, 2:S, 3:W
   perception: number;

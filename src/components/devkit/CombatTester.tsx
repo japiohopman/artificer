@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { GameIcon } from '../../game_icons';
 import { useUIStore } from '../../store/useUIStore';
 import { useGameStore, isValidGridCoordinate } from '../../store/useGameStore';
@@ -27,12 +27,13 @@ export const CombatTester: React.FC = () => {
   const {
     activeCards, addToPreview, removeFromPreview, clearPreview,
     addLog, combatState, addMonsterToCombat, removeMonsterFromCombat,
-    setCombatMapBackground
+    setCombatMapBackground,
+    ruleset
   } = useGameStore();
   
   const { characters, restoreSlots, restoreActionEconomy, updateCharacter, setCharacters } = useCharacterStore();
   const partyCharacters = characters.filter(character => !character.isCombatOnlyAlly);
-  const { monstersList, loadAllLists } = useAtlasStore();
+  const { monstersList, monstersListRuleset, loadList } = useAtlasStore();
   
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCR, setSelectedCR] = useState<string>('all');
@@ -43,6 +44,8 @@ export const CombatTester: React.FC = () => {
   const [selectedSpellTarget, setSelectedSpellTarget] = useState<string>('');
   const [customMaps, setCustomMaps] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedCustomMapId, setSelectedCustomMapId] = useState<string>('');
+  const customMapRequestId = useRef(0);
+  const spellListRequestId = useRef(0);
 
   const terrainMaps = [
     { name: 'Fey Forest', file: 'fay_forest.png' },
@@ -54,21 +57,34 @@ export const CombatTester: React.FC = () => {
   ];
 
   useEffect(() => {
-    if (monstersList.length === 0) {
-      loadAllLists();
+    if (monstersListRuleset !== ruleset) {
+      void loadList('enemies', ruleset);
     }
+  }, [monstersListRuleset, ruleset, loadList]);
+
+  useEffect(() => {
     loadRecruits();
     loadCustomMaps();
-    loadSpells();
   }, []);
 
+  useEffect(() => {
+    loadSpells();
+  }, [ruleset]);
+
   const loadSpells = async () => {
+    const requestId = ++spellListRequestId.current;
+    const activeRuleset = useGameStore.getState().ruleset || '2014';
     try {
-      const activeRuleset = useGameStore.getState().ruleset || '2014';
       const spells = await fetchSpellList(activeRuleset);
+      if (
+        requestId !== spellListRequestId.current ||
+        (useGameStore.getState().ruleset || '2014') !== activeRuleset
+      ) return;
       setSpellsList(spells || []);
     } catch (e) {
-      console.error("Failed to load spells list:", e);
+      if (requestId === spellListRequestId.current) {
+        console.error("Failed to load spells list:", e);
+      }
     }
   };
 
@@ -86,19 +102,30 @@ export const CombatTester: React.FC = () => {
 
   const handleLoadCustomMap = async (mapId: string) => {
     if (!mapId) return;
+    const requestId = ++customMapRequestId.current;
+    const activeRuleset = useGameStore.getState().ruleset || '2014';
+    const isCurrentRequest = () =>
+      requestId === customMapRequestId.current &&
+      (useGameStore.getState().ruleset || '2014') === activeRuleset;
+
     setIsLoading(true);
     try {
       const { loadBattleMapFromServer } = await import('./BattleMapEditor/persistence/battleMapStorage');
       const battleMap = await loadBattleMapFromServer(mapId);
-      const { battleMapToCombatGrid } = await import('./BattleMapEditor/persistence/battleMapToCombatGrid');
-      const runtimeRep = battleMapToCombatGrid(battleMap);
+      if (!isCurrentRequest()) return;
+
+      const { hydrateBattleMapToCombatGrid } = await import('./BattleMapEditor/persistence/battleMapToCombatGrid');
+      const runtimeRep = await hydrateBattleMapToCombatGrid(battleMap, activeRuleset);
+      if (!isCurrentRequest()) return;
 
       const spawnPos = runtimeRep.partySpawnPos;
       if (!isValidGridCoordinate(spawnPos, runtimeRep.grid)) {
         throw new Error(`BattleMap '${battleMap.name || mapId}' contains no valid in-bounds player spawn token or entry point.`);
       }
 
-      // Apply the returned representation through the canonical store encounter loader
+      // Recheck immediately before the canonical encounter commit: another map request
+      // or a ruleset change may have happened while Atlas hydration was pending.
+      if (!isCurrentRequest()) return;
       await useGameStore.getState().loadCombatMap({
         grid: runtimeRep.grid,
         monsters: runtimeRep.monsters,
@@ -106,18 +133,22 @@ export const CombatTester: React.FC = () => {
         walls: runtimeRep.walls,
         partySpawnPos: spawnPos
       });
+      if (!isCurrentRequest()) return;
 
       setSelectedCustomMapId(mapId);
       addLog(`Loaded Battle Map: ${battleMap.name || mapId}`, 'success');
       playSuccessSound();
     } catch (err) {
-      console.error("Failed to load custom map:", err);
-      addLog(`Error loading custom map: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      if (isCurrentRequest()) {
+        console.error("Failed to load custom map:", err);
+        addLog(`Error loading custom map: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      }
     } finally {
-      setIsLoading(false);
+      if (requestId === customMapRequestId.current) {
+        setIsLoading(false);
+      }
     }
   };
-
   const loadRecruits = async () => {
     try {
       const list = await fetchRecruitNPCList();
@@ -130,12 +161,15 @@ export const CombatTester: React.FC = () => {
   const handleAddMonster = async (index: string) => {
     setIsLoading(true);
     try {
-      const data = await fetchMonsterData(index);
-      if (data) {
-        await addMonsterToCombat(data);
-        addLog(`Added ${data.name} to tactical combat`, 'info');
-        playSuccessSound();
+      const activeRuleset = useGameStore.getState().ruleset;
+      const data = await fetchMonsterData(index, activeRuleset);
+      if (!data) {
+        addLog('Atlas monster "' + index + '" could not be loaded from the active ' + activeRuleset + ' ruleset.', 'error');
+        return;
       }
+      await addMonsterToCombat(data);
+      addLog(`Added ${data.name} to tactical combat`, 'info');
+      playSuccessSound();
     } catch (error) {
       console.error("Failed to add monster:", error);
     } finally {
@@ -374,10 +408,13 @@ export const CombatTester: React.FC = () => {
     playSuccessSound();
   };
 
+  // Never show cached summaries from a different active ruleset.
+  const activeMonstersList = monstersListRuleset === ruleset ? monstersList : [];
+
   // Unique CR list for filtering dropdown
   const uniqueCRs = useMemo(() => {
     const crs = new Set<string>();
-    monstersList.forEach(m => {
+    activeMonstersList.forEach(m => {
       if (m.challenge_rating !== undefined && m.challenge_rating !== null) {
         crs.add(String(m.challenge_rating));
       }
@@ -387,9 +424,9 @@ export const CombatTester: React.FC = () => {
       const numB = eval(b);
       return numA - numB;
     });
-  }, [monstersList]);
+  }, [activeMonstersList]);
 
-  const filteredMonsters = monstersList.filter(m => {
+  const filteredMonsters = activeMonstersList.filter(m => {
     const matchesSearch = m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           m.index.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCR = selectedCR === 'all' || String(m.challenge_rating) === selectedCR;

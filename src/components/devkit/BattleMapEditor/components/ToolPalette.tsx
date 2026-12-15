@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useEditorStore } from '../state/editorStore';
 import { useAtlasStore } from '../../../../store/useAtlasStore';
+import { useGameStore } from '../../../../store/useGameStore';
 import { GameIcon } from '../../../../game_icons';
 import { EditorTool } from '../types/battleMap';
 
@@ -18,7 +19,8 @@ export const ToolPalette: React.FC = () => {
     updateMapDimensions
   } = useEditorStore();
 
-  const { monstersList, loadList } = useAtlasStore();
+  const { monstersList, monstersListRuleset, loadList } = useAtlasStore();
+  const ruleset = useGameStore(state => state.ruleset);
   
   // UI states for tree directory expansions
   const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({
@@ -34,12 +36,20 @@ export const ToolPalette: React.FC = () => {
   const [tokenSearch, setTokenSearch] = useState('');
   const [terrainImages, setTerrainImages] = useState<{ name: string; path: string; url: string }[]>([]);
   const backgroundFileInputRef = useRef<HTMLInputElement | null>(null);
+  const previousRulesetRef = useRef(ruleset);
 
   useEffect(() => {
-    if (monstersList.length === 0) {
-      loadList('enemies');
+    if (previousRulesetRef.current !== ruleset) {
+      previousRulesetRef.current = ruleset;
+      setSelectedStamp(null, 'Tokens');
     }
-  }, [monstersList.length, loadList]);
+  }, [ruleset, setSelectedStamp]);
+
+  useEffect(() => {
+    if (monstersListRuleset !== ruleset) {
+      void loadList('enemies', ruleset);
+    }
+  }, [monstersListRuleset, ruleset, loadList]);
 
   const fetchTerrainImages = async () => {
     try {
@@ -114,7 +124,8 @@ export const ToolPalette: React.FC = () => {
     e.target.value = '';
   };
 
-  const filteredMonsters = monstersList
+  const activeMonstersList = monstersListRuleset === ruleset ? monstersList : [];
+  const filteredMonsters = activeMonstersList
     .filter((m) => m.name.toLowerCase().includes(tokenSearch.toLowerCase()))
     .slice(0, 30); // Limit to top 30 search results for smooth UI
 
@@ -365,21 +376,19 @@ export const ToolPalette: React.FC = () => {
 
                 {expandedNodes.assets_tokens && (
                   <div className="pl-4 py-1.5 flex flex-col gap-1.5">
-                    <div className="grid grid-cols-2 gap-1">
-                      {['Orc Sentry', 'Skeleton Guard', 'Player Spawn'].map((tok) => (
-                        <button
-                          key={tok}
-                          onClick={() => setSelectedStamp(tok, 'Tokens')}
-                          className={`p-1 rounded text-center text-[8px] font-bold uppercase transition-all border ${
-                            selectedStampIndex === tok && activeTool === 'token'
-                              ? 'bg-purple-600/35 border-purple-500 text-purple-200'
-                              : 'bg-white/[0.02] border-white/5 text-white/60 hover:bg-white/5'
-                          }`}
-                        >
-                          {tok}
-                        </button>
-                      ))}
-                    </div>
+                    <button
+                      onClick={() => setSelectedStamp('Player Spawn', 'Tokens')}
+                      className={`w-full p-1 rounded text-center text-[8px] font-bold uppercase transition-all border ${
+                        selectedStampIndex === 'Player Spawn' && activeTool === 'token'
+                          ? 'bg-purple-600/35 border-purple-500 text-purple-200'
+                          : 'bg-white/[0.02] border-white/5 text-white/60 hover:bg-white/5'
+                      }`}
+                    >
+                      Party Spawn
+                    </button>
+                    <span className="px-1 text-[7px] leading-relaxed text-white/30">
+                      Place hostile creatures from the ruleset-aware Atlas list below.
+                    </span>
                   </div>
                 )}
               </div>
@@ -447,9 +456,9 @@ export const ToolPalette: React.FC = () => {
                 {filteredMonsters.map((monster) => (
                   <button
                     key={monster.index}
-                    onClick={() => { setSelectedStamp(monster.name, 'Tokens'); setActiveTool('token'); }}
+                    onClick={() => { setSelectedStamp(monster.index, 'Tokens'); setActiveTool('token'); }}
                     className={`w-full p-1 rounded text-left text-[8px] font-bold flex items-center justify-between ${
-                      selectedStampIndex === monster.name && activeTool === 'token'
+                      selectedStampIndex === monster.index && activeTool === 'token'
                         ? 'bg-purple-600/20 border-purple-500 text-purple-300'
                         : 'text-white/60 hover:bg-white/5 hover:text-white'
                     }`}

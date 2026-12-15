@@ -5,24 +5,31 @@ import { MapViewport } from './components/MapViewport';
 import { LayerPanel } from './components/LayerPanel';
 import { InspectorPanel } from './components/InspectorPanel';
 import { useEditorStore } from './state/editorStore';
-import { battleMapToCombatGrid } from './persistence/battleMapToCombatGrid';
+import { hydrateBattleMapToCombatGrid } from './persistence/battleMapToCombatGrid';
 import { useGameStore, isValidGridCoordinate } from '../../../store/useGameStore';
 import { useUIStore } from '../../../store/useUIStore';
 
 export const BattleMapEditor: React.FC = () => {
   const { map } = useEditorStore();
   const setGameMode = useUIStore((state) => state.setGameMode);
+  const deploymentRequestId = React.useRef(0);
 
   const handleBakeToRuntime = async () => {
-    const runtimeRep = battleMapToCombatGrid(map);
-
-    const spawnPos = runtimeRep.partySpawnPos;
-    if (!isValidGridCoordinate(spawnPos, runtimeRep.grid)) {
-      alert(`Cannot deploy BattleMap [${map.name}]: add a valid player spawn token or entrance point inside the map bounds.`);
-      return;
-    }
+    const requestId = ++deploymentRequestId.current;
+    const requestedRuleset = useGameStore.getState().ruleset || '2014';
+    const isCurrentDeployment = () =>
+      requestId === deploymentRequestId.current &&
+      (useGameStore.getState().ruleset || '2014') === requestedRuleset;
 
     try {
+      const runtimeRep = await hydrateBattleMapToCombatGrid(map, requestedRuleset);
+      if (!isCurrentDeployment()) return;
+      const spawnPos = runtimeRep.partySpawnPos;
+      if (!isValidGridCoordinate(spawnPos, runtimeRep.grid)) {
+        alert(`Cannot deploy BattleMap [${map.name}]: add a valid player spawn token or entrance point inside the map bounds.`);
+        return;
+      }
+      if (!isCurrentDeployment()) return;
       await useGameStore.getState().loadCombatMap({
         grid: runtimeRep.grid,
         monsters: runtimeRep.monsters,
@@ -30,6 +37,7 @@ export const BattleMapEditor: React.FC = () => {
         walls: runtimeRep.walls,
         partySpawnPos: spawnPos
       });
+      if (!isCurrentDeployment()) return;
 
       // The HUD starts initiative when game mode becomes combat and the map loader
       // deliberately leaves initiative empty when deploying from exploration.
@@ -38,6 +46,7 @@ export const BattleMapEditor: React.FC = () => {
       }
       alert(`Successfully deployed BattleMap [${map.name}] to tactical combat.`);
     } catch (error) {
+      if (!isCurrentDeployment()) return;
       const message = error instanceof Error ? error.message : String(error);
       alert(`Failed to deploy BattleMap [${map.name}]: ${message}`);
     }

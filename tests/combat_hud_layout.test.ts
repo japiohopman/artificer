@@ -238,7 +238,13 @@ describe('Combat HUD layout contract (#420)', () => {
     expect(encounter).toContain('const requestId = ++profileRequestId.current');
     expect(encounter).toContain("useUIStore.getState().gameMode !== 'combat'");
     expect(store).toContain('index: monster.index || undefined');
-    expect(mapAdapter).toContain('index: foundMonster?.index || t.index');
+    expect(mapAdapter).toContain('monsterDataByTokenId.get(token.id)');
+    expect(mapAdapter).toContain('hydrateBattleMapToCombatGrid');
+    expect(mapAdapter).toContain('fetchMonsterData');
+    expect(mapAdapter).toContain('getActiveRulesetContext');
+    expect(mapAdapter).not.toContain('useAtlasStore.getState().monstersList');
+    expect(mapAdapter).not.toContain('hp: foundMonster?.hit_points || 30');
+    expect(mapAdapter).not.toContain('index: foundMonster?.index || t.index');
   });
 
   it('keeps Bun test suites separate from the Playwright spec run', () => {

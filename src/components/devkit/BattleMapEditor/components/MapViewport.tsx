@@ -3,6 +3,7 @@ import { useEditorStore } from '../state/editorStore';
 import { worldToGrid, getWallSnap } from '../geometry/coordinates';
 import { GameIcon } from '../../../../game_icons';
 import { dispatchPointerDown, dispatchPointerMove, dispatchPointerUp, ToolContext } from '../tools/toolDispatcher';
+import { placeSelectedTokenAt } from '../tools/toolHandlers';
 import {
   drawBackground,
   drawTerrain,
@@ -379,14 +380,7 @@ export const MapViewport: React.FC = () => {
 
   const handleContextAddToken = () => {
     if (contextMenu && selectedStampIndex) {
-      const { gridX, gridY } = contextMenu;
-      addToken({
-        name: selectedStampIndex,
-        type: selectedStampIndex === 'Player Spawn' ? 'player' : 'enemy',
-        x: gridX,
-        y: gridY,
-        size: 'Medium'
-      });
+      placeSelectedTokenAt(contextMenu.gridX, contextMenu.gridY);
     }
     setContextMenu(null);
   };
