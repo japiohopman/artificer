@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { GameIcon } from '../../game_icons';
 import { useUIStore } from '../../store/useUIStore';
 import { useGameStore, isValidGridCoordinate } from '../../store/useGameStore';
@@ -44,6 +44,8 @@ export const CombatTester: React.FC = () => {
   const [selectedSpellTarget, setSelectedSpellTarget] = useState<string>('');
   const [customMaps, setCustomMaps] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedCustomMapId, setSelectedCustomMapId] = useState<string>('');
+  const customMapRequestId = useRef(0);
+  const spellListRequestId = useRef(0);
 
   const terrainMaps = [
     { name: 'Fey Forest', file: 'fay_forest.png' },
@@ -70,12 +72,19 @@ export const CombatTester: React.FC = () => {
   }, [ruleset]);
 
   const loadSpells = async () => {
+    const requestId = ++spellListRequestId.current;
+    const activeRuleset = useGameStore.getState().ruleset || '2014';
     try {
-      const activeRuleset = useGameStore.getState().ruleset || '2014';
       const spells = await fetchSpellList(activeRuleset);
+      if (
+        requestId !== spellListRequestId.current ||
+        (useGameStore.getState().ruleset || '2014') !== activeRuleset
+      ) return;
       setSpellsList(spells || []);
     } catch (e) {
-      console.error("Failed to load spells list:", e);
+      if (requestId === spellListRequestId.current) {
+        console.error("Failed to load spells list:", e);
+      }
     }
   };
 
@@ -93,20 +102,30 @@ export const CombatTester: React.FC = () => {
 
   const handleLoadCustomMap = async (mapId: string) => {
     if (!mapId) return;
+    const requestId = ++customMapRequestId.current;
+    const activeRuleset = useGameStore.getState().ruleset || '2014';
+    const isCurrentRequest = () =>
+      requestId === customMapRequestId.current &&
+      (useGameStore.getState().ruleset || '2014') === activeRuleset;
+
     setIsLoading(true);
     try {
       const { loadBattleMapFromServer } = await import('./BattleMapEditor/persistence/battleMapStorage');
       const battleMap = await loadBattleMapFromServer(mapId);
+      if (!isCurrentRequest()) return;
+
       const { hydrateBattleMapToCombatGrid } = await import('./BattleMapEditor/persistence/battleMapToCombatGrid');
-      const activeRuleset = useGameStore.getState().ruleset;
       const runtimeRep = await hydrateBattleMapToCombatGrid(battleMap, activeRuleset);
+      if (!isCurrentRequest()) return;
 
       const spawnPos = runtimeRep.partySpawnPos;
       if (!isValidGridCoordinate(spawnPos, runtimeRep.grid)) {
         throw new Error(`BattleMap '${battleMap.name || mapId}' contains no valid in-bounds player spawn token or entry point.`);
       }
 
-      // Apply the returned representation through the canonical store encounter loader
+      // Recheck immediately before the canonical encounter commit: another map request
+      // or a ruleset change may have happened while Atlas hydration was pending.
+      if (!isCurrentRequest()) return;
       await useGameStore.getState().loadCombatMap({
         grid: runtimeRep.grid,
         monsters: runtimeRep.monsters,
@@ -114,18 +133,22 @@ export const CombatTester: React.FC = () => {
         walls: runtimeRep.walls,
         partySpawnPos: spawnPos
       });
+      if (!isCurrentRequest()) return;
 
       setSelectedCustomMapId(mapId);
       addLog(`Loaded Battle Map: ${battleMap.name || mapId}`, 'success');
       playSuccessSound();
     } catch (err) {
-      console.error("Failed to load custom map:", err);
-      addLog(`Error loading custom map: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      if (isCurrentRequest()) {
+        console.error("Failed to load custom map:", err);
+        addLog(`Error loading custom map: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      }
     } finally {
-      setIsLoading(false);
+      if (requestId === customMapRequestId.current) {
+        setIsLoading(false);
+      }
     }
   };
-
   const loadRecruits = async () => {
     try {
       const list = await fetchRecruitNPCList();
