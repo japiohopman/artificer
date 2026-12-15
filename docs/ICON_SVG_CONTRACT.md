@@ -31,5 +31,5 @@ The generated \`ICON_ID_COLLISIONS\` export records repeated basenames for audit
 
 ## Validation
 
-- \`npm run validate:assets\` also validates SVG structure, invalid \`fill="null"\`, opaque full-canvas backgrounds in editor icons, and hard-coded editor fill/stroke colours.
-- \`npm run test:icons\` tests the validation rules, including inherited paint, equivalent rectangle path syntax, stylesheet rejection, and a documented colour exception.
+- \`npm run validate:assets\` also validates SVG structure, invalid \`fill="null"\`, opaque full-canvas backgrounds in editor icons, and fixed `--icon-fill` / `--icon-stroke` fallbacks across all categories, and hard-coded editor fill/stroke colours.
+- \`npm run test:icons\` tests the validation rules, including library-wide theme-variable fallbacks, outline preservation, equivalent rectangle path syntax, stylesheet rejection, and a documented colour exception.
