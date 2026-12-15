@@ -496,12 +496,16 @@ export async function fetchMonsterList(ruleset?: '2014' | '2024'): Promise<{ nam
 
 export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024', resolvedJsonPath?: string): Promise<any> {
   const activeRuleset = getActiveRulesetContext(ruleset);
-  const pathWithoutPublicPrefix = resolvedJsonPath
-    ?.replace(/^\\/?public\\//, '')
-    .replace(/^\\/+/, '');
-  const providedPath = pathWithoutPublicPrefix
-    ? '/' + pathWithoutPublicPrefix
-    : null;
+  let normalizedProvidedPath = resolvedJsonPath || '';
+  if (normalizedProvidedPath.startsWith('public/')) {
+    normalizedProvidedPath = normalizedProvidedPath.slice('public/'.length);
+  } else if (normalizedProvidedPath.startsWith('/public/')) {
+    normalizedProvidedPath = normalizedProvidedPath.slice('/public/'.length);
+  }
+  while (normalizedProvidedPath.startsWith('/')) {
+    normalizedProvidedPath = normalizedProvidedPath.slice(1);
+  }
+  const providedPath = normalizedProvidedPath ? '/' + normalizedProvidedPath : null;
   const versionFolder = getRulesetVersionFolder(activeRuleset);
   const expectedVersionPrefix = `/assets/atlas/enemies/json/${versionFolder}/`;
   if (providedPath && !providedPath.startsWith(expectedVersionPrefix)) return null;
@@ -541,7 +545,7 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024',
         const subDir = pathModule.resolve(process.cwd(), `public/assets/atlas/enemies/json/${versionFolder}`);
         if (fs.existsSync(subDir)) {
           for (const category of fs.readdirSync(subDir)) {
-            const candidate = pathModule.resolve(subDir, category, `${index}.json`);
+            const candidate = pathModule.resolve(process.cwd(), 'public/assets/atlas/enemies/json', versionFolder, category, `${index}.json`);
             if (fs.existsSync(candidate)) {
               resolvedPath = `/assets/atlas/enemies/json/${versionFolder}/${category}/${index}.json`;
               break;
@@ -551,7 +555,8 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024',
       }
 
       if (resolvedPath) {
-        const fullFsPath = pathModule.resolve(process.cwd(), `public${resolvedPath.replace(/^\\/?public\\//, '/')}`);
+        const localRelativePath = resolvedPath.startsWith('/') ? resolvedPath.slice(1) : resolvedPath;
+        const fullFsPath = pathModule.resolve(process.cwd(), 'public', localRelativePath);
         if (fs.existsSync(fullFsPath)) {
           data = JSON.parse(fs.readFileSync(fullFsPath, 'utf8'));
         }
@@ -606,9 +611,10 @@ export async function fetchMonsterData(index: string, ruleset?: '2014' | '2024',
   }
 
   if (!data && resolvedPath && typeof window !== 'undefined') {
-    const cleanSubpath = resolvedPath
-      .replace(/^\\/?assets\\/atlas\\/enemies\\/json\\//, '')
-      .replace(/^\\/?public\\/assets\\/atlas\\/enemies\\/json\\//, '');
+    const assetJsonPrefix = '/assets/atlas/enemies/json/';
+    const cleanSubpath = resolvedPath.startsWith(assetJsonPrefix)
+      ? resolvedPath.slice(assetJsonPrefix.length)
+      : resolvedPath.replace(/^public\\//, '');
     const githubUrl = `https://raw.githubusercontent.com/${REPO}/${BRANCH}/public/assets/atlas/enemies/json/${cleanSubpath}?t=${Date.now()}`;
     try {
       const res = await fetch(`/api/raw?url=${encodeURIComponent(githubUrl)}`);
