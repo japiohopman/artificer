@@ -484,6 +484,38 @@ const cleanupCombatOnlyAllyCharacters = (characterIds?: ReadonlySet<string>) => 
   }
 };
 
+const isEnemyTokenArtworkUrl = (value: unknown): value is string =>
+  typeof value === 'string' && (
+    /(?:^|\\/)(?:enemies\\/)?tokens(?:\\/|$)/i.test(value) ||
+    /%2f(?:enemies%2f)?tokens%2f/i.test(value)
+  );
+
+const resolveCombatantArtwork = (monster: any): {
+  imageUrl?: string;
+  tokenUrl?: string;
+  portraitUrl?: string;
+} => {
+  const imageUrl = typeof monster?.imageUrl === 'string' ? monster.imageUrl : undefined;
+  const legacyImage = typeof monster?.image === 'string' ? monster.image : undefined;
+  const explicitTokenUrl = typeof monster?.tokenUrl === 'string' ? monster.tokenUrl : undefined;
+  const explicitPortraitUrl = typeof monster?.portraitUrl === 'string' ? monster.portraitUrl : undefined;
+
+  // MapToken overrides arrive through imageUrl, while Atlas token art traditionally
+  // arrives through image. Classify legacy URLs without allowing token art to become
+  // the roster/profile illustration.
+  const tokenUrl =
+    (imageUrl && isEnemyTokenArtworkUrl(imageUrl) ? imageUrl : undefined) ||
+    explicitTokenUrl ||
+    (legacyImage && isEnemyTokenArtworkUrl(legacyImage) ? legacyImage : undefined);
+
+  const portraitUrl =
+    explicitPortraitUrl ||
+    (imageUrl && !isEnemyTokenArtworkUrl(imageUrl) ? imageUrl : undefined) ||
+    (legacyImage && !isEnemyTokenArtworkUrl(legacyImage) ? legacyImage : undefined);
+
+  return { tokenUrl, portraitUrl, imageUrl: portraitUrl };
+};
+
 export const useGameStore = create<GameState>((set, get) => ({
   ruleset: '2014',
   currentNPC: null,
@@ -776,6 +808,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       const isEncounterRunning = state.combatState.initiativeOrder.length > 0 || isStartingCombat;
       const resolvedHp = monster.hp ?? monster.hit_points ?? 10;
       const resolvedMaxHp = monster.maxHp ?? monster.hit_points ?? monster.hp ?? 10;
+      const artwork = resolveCombatantArtwork(monster);
 
       const newMonster: CombatMonster = {
         id,
@@ -787,7 +820,9 @@ export const useGameStore = create<GameState>((set, get) => ({
         maxHp: resolvedMaxHp,
         x,
         y,
-        imageUrl: (monster.image && (monster.image.includes('/tokens/') || monster.image.includes('/enemies/tokens/'))) ? monster.image : (monster.imageUrl || monster.image),
+        imageUrl: artwork.imageUrl,
+        tokenUrl: artwork.tokenUrl,
+        portraitUrl: artwork.portraitUrl,
         awareness: !isAlly && isEncounterRunning ? 'combat' : (monster.awareness || 'idle'),
         viewDirection: 3,
         perception: monster.senses?.passive_perception || 10,
