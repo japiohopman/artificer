@@ -138,15 +138,66 @@ function isFullCanvasRectanglePath(pathData) {
   return false;
 }
 
-function hasOpaqueFullCanvasBackground(svgContent) {
-  const source = String(svgContent || '').replace(/<!--[\s\S]*?-->/g, '');
-  const tagPattern = /<\/?([a-z][\w:-]*)\b[^>]*>/gi;
-  const stack = [];
-  let match;
+function extractXmlTags(xmlContent) {
+  const source = String(xmlContent || '');
+  const tags = [];
+  let cursor = 0;
 
-  while ((match = tagPattern.exec(source)) !== null) {
-    const tag = match[0];
-    const name = match[1].toLowerCase();
+  while (cursor < source.length) {
+    const opening = source.indexOf('<', cursor);
+    if (opening < 0) break;
+
+    if (source.startsWith('<!--', opening)) {
+      const commentEnd = source.indexOf('-->', opening + 4);
+      if (commentEnd < 0) break;
+      cursor = commentEnd + 3;
+      continue;
+    }
+
+    if (source.startsWith('<![CDATA[', opening)) {
+      const cdataEnd = source.indexOf(']]>', opening + 9);
+      if (cdataEnd < 0) break;
+      cursor = cdataEnd + 3;
+      continue;
+    }
+
+    if (source.startsWith('<?', opening)) {
+      const processingEnd = source.indexOf('?>', opening + 2);
+      if (processingEnd < 0) break;
+      cursor = processingEnd + 2;
+      continue;
+    }
+
+    let tagEnd = opening + 1;
+    let quote = null;
+    for (; tagEnd < source.length; tagEnd++) {
+      const character = source[tagEnd];
+      if (quote !== null) {
+        if (character === quote) quote = null;
+      } else if (character === '"' || character === "'") {
+        quote = character;
+      } else if (character === '>') {
+        break;
+      }
+    }
+
+    if (tagEnd >= source.length) break;
+
+    const tag = source.slice(opening, tagEnd + 1);
+    if (/^<\/?[a-z][\w:-]*\b/i.test(tag)) tags.push(tag);
+    cursor = tagEnd + 1;
+  }
+
+  return tags;
+}
+
+function hasOpaqueFullCanvasBackground(svgContent) {
+  const stack = [];
+
+  for (const tag of extractXmlTags(svgContent)) {
+    const tagMatch = tag.match(/^<\/?([a-z][\w:-]*)\b/i);
+    if (!tagMatch) continue;
+    const name = tagMatch[1].toLowerCase();
     const isClosing = /^<\//.test(tag);
 
     if (isClosing) {
@@ -203,9 +254,9 @@ function hasOpaqueFullCanvasBackground(svgContent) {
 
 function collectPaintValues(svgContent, attributeName) {
   const values = [];
-  const tagPattern = /<[^>]+>/g;
-  for (const match of svgContent.matchAll(tagPattern)) {
-    const attributes = parseAttributes(match[0]);
+  for (const tag of extractXmlTags(svgContent)) {
+    if (/^<\//.test(tag)) continue;
+    const attributes = parseAttributes(tag);
     if (attributes[attributeName] !== undefined) values.push(attributes[attributeName].trim());
 
     const declarations = parseStyleDeclarations(attributes.style);
