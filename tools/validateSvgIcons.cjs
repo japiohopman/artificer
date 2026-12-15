@@ -94,7 +94,8 @@ function isFullCanvasRectanglePath(pathData) {
       }
     }
 
-    if (!command || index >= tokens.length || isCommand(tokens[index])) continue;
+    if (!command) return false;
+    if (index >= tokens.length || isCommand(tokens[index])) continue;
 
     const relative = command === command.toLowerCase();
     const operation = command.toUpperCase();
@@ -168,7 +169,10 @@ function hasOpaqueFullCanvasBackground(svgContent) {
     const fill = effectiveProperty(attributes, declarations, 'fill', parent.fill);
     const fillOpacity = effectiveProperty(attributes, declarations, 'fill-opacity', parent.fillOpacity);
     const localOpacity = effectiveProperty(attributes, declarations, 'opacity', '1');
-    const parsedOpacity = Number(String(localOpacity).replace(/%$/, value => value ? '' : ''));
+    const opacityText = String(localOpacity).trim();
+    const parsedOpacity = opacityText.endsWith('%')
+      ? Number(opacityText.slice(0, -1)) / 100
+      : Number(opacityText);
     const opacity = parent.opacity * (Number.isFinite(parsedOpacity) ? parsedOpacity : 1);
 
     if (name === 'path' || name === 'rect') {
