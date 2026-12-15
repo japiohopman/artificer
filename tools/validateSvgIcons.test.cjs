@@ -83,3 +83,9 @@ test('accepts a full-canvas rectangle with inherited fill none', () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><g fill="none"><rect width="512" height="512"/></g></svg>';
   assert.deepEqual(validateSvgContent(svg, iconPath), []);
 });
+
+
+test('ignores SVG-like markup inside XML comments', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!-- <rect width="512" height="512" fill="#fff"/> --><path d="M10 10h100v100H10z"/></svg>';
+  assert.deepEqual(validateSvgContent(svg, iconPath), []);
+});
