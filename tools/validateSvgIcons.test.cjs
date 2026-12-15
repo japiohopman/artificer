@@ -122,3 +122,16 @@ test('rejects opaque full-canvas backgrounds in all SVG categories', () => {
       .some(message => message.includes('full-canvas background'))
   );
 });
+
+
+test('keeps the spell-slot glyph as a themeable outline', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const svg = fs.readFileSync(
+    path.resolve(__dirname, '../public/assets/icons/svg/spell-slot.svg'),
+    'utf8'
+  );
+  assert.match(svg, /\bfill="none"/);
+  assert.match(svg, /\bstroke="currentColor"/);
+  assert.doesNotMatch(svg, /--icon-(?:fill|stroke)\s*,\s*#[0-9a-f]{3,8}/i);
+});
