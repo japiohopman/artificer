@@ -98,7 +98,7 @@ export const useAtlasStore = create<AtlasState>((set, get) => ({
         if (requestId === enemyListRequestId && getActiveRulesetContext() === activeRuleset) {
           set({
             monstersList: richList as any,
-            monstersListRuleset: activeRuleset,
+            monstersListRuleset: richList.length > 0 ? activeRuleset : null,
             monsterCategories: categories,
             monsterCategoryMapping: mapping
           });
@@ -347,7 +347,7 @@ export const useAtlasStore = create<AtlasState>((set, get) => ({
       set({
         ...(enemyListIsCurrent ? {
           monstersList: richMonsters as any,
-          monstersListRuleset: activeRuleset,
+          monstersListRuleset: richMonsters.length > 0 ? activeRuleset : null,
           monsterCategories: monsterCategories,
           monsterCategoryMapping: monsterMapping,
         } : {}),
