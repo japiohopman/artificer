@@ -86,6 +86,7 @@ describe('Combat enemy artwork roles (#422)', () => {
     const grid = readFileSync(join(process.cwd(), 'src/components/combat/CombatGrid.tsx'), 'utf8');
     const encounter = readFileSync(join(process.cwd(), 'src/components/hud/world/CombatEncounterPanel.tsx'), 'utf8');
     const context = readFileSync(join(process.cwd(), 'src/components/hud/world/ActiveContextPanel.tsx'), 'utf8');
+    const initiative = readFileSync(join(process.cwd(), 'src/components/hud/world/CombatInitiativeBar.tsx'), 'utf8');
 
     expect(grid).toContain('imageUrl={monster.tokenUrl || monster.imageUrl || monster.portraitUrl}');
     expect(encounter).toContain('const portraitUrl = monster.portraitUrl || monster.imageUrl || monster.tokenUrl');
@@ -94,5 +95,6 @@ describe('Combat enemy artwork roles (#422)', () => {
     expect(encounter).toContain('fetchMonsterData(canonicalIndex)');
     expect(context).toContain('fetchMonsterData(monster.index, ruleset)');
     expect(context).not.toContain('fetchMonsterData(baseName)');
+    expect(initiative).toContain('monster?.imageUrl || monster?.tokenUrl');
   });
 });
