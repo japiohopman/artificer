@@ -203,12 +203,12 @@ function hasOpaqueFullCanvasBackground(svgContent) {
 
 function collectPaintValues(svgContent, attributeName) {
   const values = [];
-  const attributePattern = new RegExp('\\b' + attributeName + '\\s*=\\s*(["\\'])(.*?)\\1', 'gi');
-  for (const match of svgContent.matchAll(attributePattern)) values.push(match[2].trim());
+  const tagPattern = /<[^>]+>/g;
+  for (const match of svgContent.matchAll(tagPattern)) {
+    const attributes = parseAttributes(match[0]);
+    if (attributes[attributeName] !== undefined) values.push(attributes[attributeName].trim());
 
-  const stylePattern = /\bstyle\s*=\s*(["'])(.*?)\1/gi;
-  for (const match of svgContent.matchAll(stylePattern)) {
-    const declarations = parseStyleDeclarations(match[2]);
+    const declarations = parseStyleDeclarations(attributes.style);
     if (declarations[attributeName]) values.push(declarations[attributeName]);
   }
   return values;
