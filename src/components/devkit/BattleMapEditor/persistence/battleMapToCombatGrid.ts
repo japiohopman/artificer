@@ -20,7 +20,7 @@ export interface CombatGridRepresentation {
 
 export interface BattleMapMonsterAtlasLoaders {
   loadMonsterList?: (ruleset: Ruleset) => Promise<AtlasMonsterIndexEntry[]>;
-  loadMonsterData?: (index: string, ruleset: Ruleset) => Promise<any | null>;
+  loadMonsterData?: (index: string, ruleset: Ruleset, jsonPath?: string) => Promise<any | null>;
 }
 
 const normalizeAtlasName = (value: string): string => value
@@ -56,12 +56,15 @@ const readWalkSpeedInCells = (speed: any): number => {
 const getTokenDescription = (token: any): string =>
   '"' + (token.name || 'Unnamed token') + '" (' + token.id + ')';
 
+const getAtlasEntryPath = (entry: AtlasMonsterIndexEntry): string =>
+  entry.path || (entry as any).json_path || '';
+
 const resolveAtlasEntryForToken = async (
   token: any,
   activeRuleset: Ruleset,
   entries: AtlasMonsterIndexEntry[],
-  getCachedMonsterData: (index: string, ruleset: Ruleset) => Promise<any | null>
-): Promise<{ entry: AtlasMonsterIndexEntry; preloadedData?: any }> => {
+  getCachedMonsterData: (index: string, ruleset: Ruleset, jsonPath?: string) => Promise<any | null>
+): Promise<{ entry: AtlasMonsterIndexEntry }> => {
   const tokenDescription = getTokenDescription(token);
 
   if (!token.index) {
@@ -81,23 +84,28 @@ const resolveAtlasEntryForToken = async (
     );
   }
 
+  // An exact canonical ID always wins, even when another creature shares its display name.
   const exactMatch = entries.find(entry => entry.index === token.index);
   if (exactMatch) return { entry: exactMatch };
 
-  // Support legacy human-readable Atlas aliases only when the canonical loader resolves
-  // the alias to a real indexed record in the active ruleset.
-  const activeRecord = await getCachedMonsterData(token.index, activeRuleset);
-  if (activeRecord) {
-    const resolvedEntry = entries.find(entry => entry.index === activeRecord.index);
-    if (resolvedEntry) return { entry: resolvedEntry, preloadedData: activeRecord };
+  // Human-readable legacy aliases must resolve to exactly one active-ruleset entry.
+  const aliasMatches = entries.filter(entry =>
+    normalizeAtlasName(entry.name) === normalizeAtlasName(token.index)
+  );
+  if (aliasMatches.length === 1) return { entry: aliasMatches[0] };
+  if (aliasMatches.length > 1) {
+    throw new Error(
+      'Map token ' + tokenDescription + ' uses legacy Atlas alias "' + token.index +
+      '", which matches ' + aliasMatches.length + ' records in the active ' + activeRuleset +
+      ' Atlas. Assign one of the canonical Atlas indexes before deployment.'
+    );
   }
 
-  // Foundry uses different IDs for many creatures between 2014 and 2024. Resolve an
-  // older authored ID through its source ruleset, then map its canonical name to one
-  // unique record in the active ruleset. The saved BattleMap token itself is unchanged.
+  // Foundry uses different IDs for many creatures between 2014 and 2024. Resolve only
+  // a true ID from the other ruleset, then map its canonical name to one active record.
   const otherRuleset: Ruleset = activeRuleset === '2014' ? '2024' : '2014';
   const previousRecord = await getCachedMonsterData(token.index, otherRuleset);
-  if (previousRecord?.name) {
+  if (previousRecord?.index === token.index && previousRecord?.name) {
     const crossRulesetMatches = entries.filter(entry =>
       normalizeAtlasName(entry.name) === normalizeAtlasName(previousRecord.name)
     );
@@ -118,9 +126,14 @@ const resolveAtlasEntryForToken = async (
     '" for the active ' + activeRuleset + ' ruleset. Select a valid Atlas creature or repair the saved token index.'
   );
 };
-
 const toCombatMonster = (token: any, data: any, ruleset: Ruleset): CombatMonster => {
   const tokenDescription = getTokenDescription(token);
+  if (data.ruleset && data.rulesetContext && data.ruleset !== data.rulesetContext) {
+    throw new Error(
+      'Atlas record "' + data.name + '" (' + data.index + ') has conflicting ruleset metadata: ruleset "' +
+      data.ruleset + '" does not match rulesetContext "' + data.rulesetContext + '".'
+    );
+  }
   const dataRuleset = data.rulesetContext || data.ruleset;
   if (dataRuleset !== ruleset) {
     throw new Error(
@@ -166,9 +179,8 @@ const toCombatMonster = (token: any, data: any, ruleset: Ruleset): CombatMonster
   const actions = Array.isArray(data.actions) ? data.actions : [];
   const hasAttackDefinition = actions.some((action: any) =>
     Array.isArray(action?.damage) &&
-    action.damage.some((damage: any) =>
-      typeof damage?.damage_dice === 'string' && damage.damage_dice.trim().length > 0
-    )
+    typeof action.damage[0]?.damage_dice === 'string' &&
+    action.damage[0].damage_dice.trim().length > 0
   );
   if (token.type !== 'npc' && !hasAttackDefinition) {
     throw new Error(
@@ -314,6 +326,16 @@ export async function hydrateBattleMapToCombatGrid(
   const loadList = loaders.loadMonsterList || fetchMonsterList;
   const loadRecord = loaders.loadMonsterData || fetchMonsterData;
   const creatureTokens = (map.tokens || []).filter(token => token.type !== 'player' && token.type !== 'marker');
+  const seenTokenIds = new Set<string>();
+  for (const token of creatureTokens) {
+    if (typeof token.id !== 'string' || !token.id.trim()) {
+      throw new Error('BattleMap contains a creature token without a valid ID. Assign unique IDs before deployment.');
+    }
+    if (seenTokenIds.has(token.id)) {
+      throw new Error('BattleMap contains duplicate creature token ID "' + token.id + '". Give every creature token a unique ID before deployment.');
+    }
+    seenTokenIds.add(token.id);
+  }
 
   if (creatureTokens.length === 0) return battleMapToCombatGrid(map, new Map());
 
@@ -329,9 +351,9 @@ export async function hydrateBattleMapToCombatGrid(
   }
 
   const requestCache = new Map<string, Promise<any | null>>();
-  const getCachedMonsterData = (index: string, ruleset: Ruleset): Promise<any | null> => {
-    const cacheKey = ruleset + ':' + index;
-    if (!requestCache.has(cacheKey)) requestCache.set(cacheKey, loadRecord(index, ruleset));
+  const getCachedMonsterData = (index: string, ruleset: Ruleset, jsonPath?: string): Promise<any | null> => {
+    const cacheKey = ruleset + ':' + index + ':' + (jsonPath || '');
+    if (!requestCache.has(cacheKey)) requestCache.set(cacheKey, loadRecord(index, ruleset, jsonPath));
     return requestCache.get(cacheKey)!;
   };
 
@@ -343,7 +365,7 @@ export async function hydrateBattleMapToCombatGrid(
       entries,
       getCachedMonsterData
     );
-    const data = resolved.preloadedData || await getCachedMonsterData(resolved.entry.index, activeRuleset);
+    const data = await getCachedMonsterData(resolved.entry.index, activeRuleset, getAtlasEntryPath(resolved.entry));
     if (!data) {
       throw new Error(
         'Full Atlas JSON for map token ' + getTokenDescription(token) + ' (' + resolved.entry.index +
