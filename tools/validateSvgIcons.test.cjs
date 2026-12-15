@@ -77,3 +77,9 @@ test('allows a documented multicolour exception but never an opaque canvas backg
   const backgroundSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#d4af37"/></svg>';
   assert.ok(validateSvgContent(backgroundSvg, iconPath, { exceptions }).some(message => message.includes('full-canvas background')));
 });
+
+
+test('accepts a full-canvas rectangle with inherited fill none', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><g fill="none"><rect width="512" height="512"/></g></svg>';
+  assert.deepEqual(validateSvgContent(svg, iconPath), []);
+});
