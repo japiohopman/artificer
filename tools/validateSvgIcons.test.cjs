@@ -34,6 +34,12 @@ test('rejects invalid fill null in every icon category', () => {
   assert.ok(validateSvgContent(svg, 'public/assets/icons/svg/ui/sample.svg').some(message => message.includes('fill="null"')));
 });
 
+
+test('rejects fixed gradient paints in monochrome editor assets', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="gold"><stop offset="0" stop-color="#fff"/></linearGradient></defs><path d="M10 10h100v100H10z" fill="url(#gold)"/></svg>';
+  assert.ok(validateSvgContent(svg, iconPath).some(message => message.includes('hard-coded fill')));
+});
+
 test('allows a documented multicolour exception but never an opaque canvas background', () => {
   const colourSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M10 10h100v100H10z" fill="#d4af37"/></svg>';
   const exceptions = new Set([iconPath]);
