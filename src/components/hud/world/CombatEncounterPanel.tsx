@@ -35,6 +35,7 @@ export const CombatEncounterPanel: React.FC<{ onClose: () => void }> = ({ onClos
     // Drop stale results after another selection, panel unmount, or leaving combat.
     if (requestId !== profileRequestId.current || useUIStore.getState().gameMode !== 'combat') return;
 
+    const portraitUrl = monster.portraitUrl || monster.imageUrl || monster.tokenUrl;
     setFocusedItem(profile || {
       ...monster,
       hit_points: monster.maxHp,
@@ -45,7 +46,8 @@ export const CombatEncounterPanel: React.FC<{ onClose: () => void }> = ({ onClos
       intelligence: monster.stats?.int,
       wisdom: monster.stats?.wis,
       charisma: monster.stats?.cha,
-      image: monster.imageUrl,
+      image: portraitUrl,
+      imageUrl: portraitUrl,
       isCombatRuntimeFallback: true
     });
     setIsMonsterProfileOpen(true);
@@ -86,6 +88,7 @@ export const CombatEncounterPanel: React.FC<{ onClose: () => void }> = ({ onClos
           const initiative = combatState.initiativeOrder.find(entry => entry.id === monster.id);
           const isActive = activeActor?.id === monster.id;
           const speedInFeet = Number.isFinite(monster.speed) ? monster.speed * 5 : null;
+          const portraitUrl = monster.portraitUrl || monster.imageUrl || monster.tokenUrl;
 
           return (
             <button
@@ -100,8 +103,8 @@ export const CombatEncounterPanel: React.FC<{ onClose: () => void }> = ({ onClos
               )}
             >
               <div className="w-12 h-12 shrink-0 rounded overflow-hidden bg-black/40 border border-white/10 relative">
-                {monster.imageUrl ? (
-                  <img src={monster.imageUrl} alt="" className="w-full h-full object-cover" />
+                {portraitUrl ? (
+                  <img src={portraitUrl} alt="" className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-white/30">
                     <GameIcon name="identity" size={20} />
