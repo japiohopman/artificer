@@ -6,6 +6,9 @@ import {
   getSpriteSheetDefinition,
 } from '../../../lib/inventoryVisuals/spriteManifest';
 
+/** Authoritative sheet pixel size (all starter sheets are 1024\u00d71024). */
+const SHEET_PIXEL_SIZE = 1024;
+
 interface EquipmentSpriteProps {
   itemKey: string | { template?: string; index?: string; id?: string; name?: string };
   ruleset?: '2014' | '2024';
@@ -24,15 +27,11 @@ export const EquipmentSprite: React.FC<EquipmentSpriteProps> = ({
   style
 }) => {
   const [hasError, setHasError] = useState(false);
-  const [imageDimensions, setImageDimensions] = useState<{ width: number; height: number } | null>(null);
 
-  // 1. Resolve canonical visual identity
   const visualId = resolveVisualIdentity(itemKey, ruleset);
 
-  // 2. Look up corresponding manifest entry
   let cellMapping = getSpriteCellForVisual(visualId);
 
-  // If entry has explicit fallbackVisualId, fallback to canonical target
   if (cellMapping?.fallbackVisualId) {
     const fallbackMapping = getSpriteCellForVisual(cellMapping.fallbackVisualId);
     if (fallbackMapping) {
@@ -40,7 +39,6 @@ export const EquipmentSprite: React.FC<EquipmentSpriteProps> = ({
     }
   }
 
-  // A mapping is only renderable as a sprite cell if it is READY and has assigned cell coordinates
   const isRenderableCell = Boolean(
     cellMapping &&
     cellMapping.status === 'READY' &&
@@ -49,37 +47,30 @@ export const EquipmentSprite: React.FC<EquipmentSpriteProps> = ({
     cellMapping.col !== undefined
   );
 
-  // 3. Retrieve authoritative sheet definition if cell mapping is renderable
-  const sheetDefinition = isRenderableCell && cellMapping?.sheetId ? getSpriteSheetDefinition(cellMapping.sheetId) : undefined;
+  const sheetDefinition = isRenderableCell && cellMapping?.sheetId
+    ? getSpriteSheetDefinition(cellMapping.sheetId)
+    : undefined;
   const sheetPath = sheetDefinition?.path;
 
-  // 4. Check 4x4 grid bounds (rows: 0..3, cols: 0..3)
-  const isOutOfBounds = isRenderableCell && cellMapping && sheetDefinition && cellMapping.row !== undefined && cellMapping.col !== undefined ? (
-    cellMapping.row < 0 ||
-    cellMapping.row >= sheetDefinition.grid.rows ||
-    cellMapping.col < 0 ||
-    cellMapping.col >= sheetDefinition.grid.cols
-  ) : true;
+  const isOutOfBounds = isRenderableCell && cellMapping && sheetDefinition
+    && cellMapping.row !== undefined && cellMapping.col !== undefined
+    ? (
+      cellMapping.row < 0 ||
+      cellMapping.row >= sheetDefinition.grid.rows ||
+      cellMapping.col < 0 ||
+      cellMapping.col >= sheetDefinition.grid.cols
+    )
+    : true;
 
   useEffect(() => {
     setHasError(false);
-    setImageDimensions(null);
-    if (!isRenderableCell || !cellMapping || !sheetDefinition || !sheetPath || isOutOfBounds) return;
-
-    const img = new Image();
-    img.src = sheetPath;
-    img.onload = () => {
-      setImageDimensions({ width: img.width, height: img.height });
-    };
-    img.onerror = () => {
-      setHasError(true);
-    };
-  }, [visualId, cellMapping?.sheetId, cellMapping?.row, cellMapping?.col, sheetPath, isOutOfBounds, isRenderableCell]);
+  }, [visualId, cellMapping?.sheetId, cellMapping?.row, cellMapping?.col, sheetPath]);
 
   const altText = alt || (typeof itemKey === 'string' ? itemKey : itemKey?.name || itemKey?.template || 'item');
 
-  // Fallback rendering on missing mapping, PLANNED without READY fallback, out of bounds, asset load failure, or uninitialized dimensions
-  if (!isRenderableCell || !cellMapping || cellMapping.row === undefined || cellMapping.col === undefined || !sheetDefinition || !sheetPath || isOutOfBounds || hasError || !imageDimensions) {
+  // Fallback: full image path — hard-cap chroma work so inventory stays responsive
+  if (!isRenderableCell || !cellMapping || cellMapping.row === undefined || cellMapping.col === undefined
+      || !sheetDefinition || !sheetPath || isOutOfBounds || hasError) {
     if (fallbackUrl) {
       return (
         <ChromaKeyImage
@@ -88,15 +79,16 @@ export const EquipmentSprite: React.FC<EquipmentSpriteProps> = ({
           onError={() => setHasError(true)}
           className={className}
           style={style}
+          maxProcessSize={256}
         />
       );
     }
     return null;
   }
 
-  // 5. Derive crop dynamically using the canonical grid metadata (4 x 4)
-  const cellWidth = imageDimensions.width / sheetDefinition.grid.cols;
-  const cellHeight = imageDimensions.height / sheetDefinition.grid.rows;
+  // Use known sheet dimensions — no extra Image() preload per cell
+  const cellWidth = SHEET_PIXEL_SIZE / sheetDefinition.grid.cols;
+  const cellHeight = SHEET_PIXEL_SIZE / sheetDefinition.grid.rows;
 
   const crop = {
     sx: cellMapping.col * cellWidth,
@@ -113,7 +105,7 @@ export const EquipmentSprite: React.FC<EquipmentSpriteProps> = ({
       onError={() => setHasError(true)}
       className={className}
       style={style}
+      maxProcessSize={256}
     />
   );
 };
-
