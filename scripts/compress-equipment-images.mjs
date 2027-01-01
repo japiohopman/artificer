@@ -2,13 +2,12 @@
 /**
  * Compress oversized equipment fallback images for inventory performance.
  *
- * Preferred: sharp  (npm i -D sharp)
- * Fallbacks: cwebp, ImageMagick (magick/convert)
+ * Preferred: sharp  (npm.cmd i -D sharp   on Windows if npm.ps1 is blocked)
+ * Fallbacks: cwebp, ImageMagick `magick` (NOT Windows system convert.exe)
  *
  * Usage (from repo root):
  *   node scripts/compress-equipment-images.mjs
  *   node scripts/compress-equipment-images.mjs --apply
- *   node scripts/compress-equipment-images.mjs --apply --max-kb=80 --max-edge=512
  *   node scripts/compress-equipment-images.mjs --check-encoders
  */
 import fs from 'fs';
@@ -26,10 +25,24 @@ const THRESHOLD = MAX_KB * 1024;
 
 const encoderErrors = [];
 
-function hasBin(name) {
+function whereBin(name) {
   const cmd = process.platform === 'win32' ? 'where' : 'which';
-  const r = spawnSync(cmd, [name], { encoding: 'utf8', shell: true });
-  return r.status === 0;
+  const r = spawnSync(cmd, [name], { encoding: 'utf8', shell: false });
+  if (r.status !== 0) return null;
+  const line = (r.stdout || '').split(/\r?\n/).map((s) => s.trim()).find(Boolean);
+  return line || null;
+}
+
+/** True ImageMagick — never Windows\System32\convert.exe */
+function resolveMagickBin() {
+  const magick = whereBin('magick');
+  if (magick) return magick;
+  if (process.platform === 'win32') {
+    // Bare `convert` on Windows is almost always the filesystem utility, not IM.
+    return null;
+  }
+  const convert = whereBin('convert');
+  return convert;
 }
 
 async function loadSharp() {
@@ -58,13 +71,13 @@ async function trySharp(sharp, file, outTmp) {
 }
 
 function tryCwebp(file, outTmp) {
-  if (!hasBin('cwebp')) {
+  const bin = whereBin('cwebp');
+  if (!bin) {
     encoderErrors.push('cwebp: not on PATH');
     return false;
   }
-  const r = spawnSync('cwebp', ['-q', '75', '-resize', String(MAX_EDGE), '0', file, '-o', outTmp], {
+  const r = spawnSync(bin, ['-q', '75', '-resize', String(MAX_EDGE), '0', file, '-o', outTmp], {
     encoding: 'utf8',
-    shell: true,
   });
   if (r.status !== 0) {
     encoderErrors.push(`cwebp: ${(r.stderr || r.stdout || 'failed').toString().trim()}`);
@@ -74,14 +87,13 @@ function tryCwebp(file, outTmp) {
 }
 
 function tryMagick(file, outTmp) {
-  const bin = hasBin('magick') ? 'magick' : hasBin('convert') ? 'convert' : null;
+  const bin = resolveMagickBin();
   if (!bin) {
-    encoderErrors.push('ImageMagick: magick/convert not on PATH');
+    encoderErrors.push('ImageMagick: magick not on PATH (Windows convert.exe is ignored)');
     return false;
   }
   const r = spawnSync(bin, [file, '-resize', `${MAX_EDGE}x${MAX_EDGE}>`, '-quality', '75', outTmp], {
     encoding: 'utf8',
-    shell: true,
   });
   if (r.status !== 0) {
     encoderErrors.push(`ImageMagick: ${(r.stderr || r.stdout || 'failed').toString().trim()}`);
@@ -90,22 +102,28 @@ function tryMagick(file, outTmp) {
   return true;
 }
 
+function hasAnyEncoder(sharp) {
+  return Boolean(sharp || whereBin('cwebp') || resolveMagickBin());
+}
+
 async function main() {
   const sharp = await loadSharp();
 
   if (CHECK) {
     console.log('sharp:', sharp ? 'OK' : 'MISSING');
-    console.log('cwebp:', hasBin('cwebp') ? 'OK' : 'MISSING');
-    console.log('magick:', hasBin('magick') ? 'OK' : 'MISSING');
-    console.log('convert:', hasBin('convert') ? 'OK' : 'MISSING');
+    console.log('cwebp:', whereBin('cwebp') ? 'OK' : 'MISSING');
+    console.log('magick:', resolveMagickBin() ? 'OK' : 'MISSING');
+    if (process.platform === 'win32' && whereBin('convert')) {
+      console.log('convert: IGNORED (Windows system convert.exe, not ImageMagick)');
+    }
     if (encoderErrors.length) {
       console.log('\nDetails:');
       for (const e of encoderErrors) console.log(' -', e);
     }
-    if (!sharp && !hasBin('cwebp') && !hasBin('magick') && !hasBin('convert')) {
+    if (!hasAnyEncoder(sharp)) {
       console.log('\nInstall one of:');
-      console.log('  npm i -D sharp');
-      console.log('  winget install Google.WebP  (cwebp)');
+      console.log('  npm.cmd i -D sharp');
+      console.log('  winget install Google.WebP');
       console.log('  winget install ImageMagick.ImageMagick');
       process.exit(1);
     }
@@ -117,9 +135,9 @@ async function main() {
     process.exit(1);
   }
 
-  if (!sharp && !hasBin('cwebp') && !hasBin('magick') && !hasBin('convert')) {
+  if (!hasAnyEncoder(sharp)) {
     console.error('No image encoder available.');
-    console.error('Run:  npm i -D sharp');
+    console.error('On Windows PowerShell:  npm.cmd i -D sharp');
     console.error('Then:  node scripts/compress-equipment-images.mjs --check-encoders');
     process.exit(1);
   }
@@ -177,7 +195,7 @@ async function main() {
     console.log('\nEncoder notes (unique):');
     for (const e of [...new Set(encoderErrors)].slice(0, 12)) console.log(' -', e);
     if (!okCount) {
-      console.log('\nFix: npm i -D sharp   then re-run with --apply');
+      console.log('\nFix: npm.cmd i -D sharp   then re-run with --apply');
       process.exit(1);
     }
   }
