@@ -447,7 +447,7 @@ export async function generateNPCAsync(partial: any): Promise<any> {
     if (level1Data?.features) {
       const resolvedFeatures: any[] = [];
       for (const fRef of level1Data.features) {
-        const fData = await atlasService.loadFeature(fRef.index);
+        const fData = await atlasService.loadFeature(fRef.index, ruleset);
         if (fData) {
           resolvedFeatures.push({ ...fData, source: 'Class' });
         }
