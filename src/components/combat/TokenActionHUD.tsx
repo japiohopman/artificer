@@ -14,7 +14,7 @@ interface TokenActionHUDProps {
 }
 
 type RadialAction = {
-  id: 'Attack' | 'Spell' | 'Move' | 'Backpack' | 'Defend' | 'End Turn';
+  id: 'Attack' | 'Spell' | 'Move' | 'Backpack' | 'Defend' | 'Features' | 'End Turn';
   label: string;
   icon: string;
 };
@@ -25,6 +25,7 @@ const RADIAL_ACTIONS: RadialAction[] = [
   { id: 'Move', label: 'Move', icon: 'footsteps' },
   { id: 'Backpack', label: 'Backpack', icon: 'package' },
   { id: 'Defend', label: 'Defend', icon: 'shield' },
+  { id: 'Features', label: 'Features', icon: 'skill' },
   { id: 'End Turn', label: 'End Turn', icon: 'chevron_right' }
 ];
 
@@ -49,7 +50,7 @@ export const TokenActionHUD: React.FC<TokenActionHUDProps> = ({ x, y, cellSize }
     if (!activeTurnActor) return [];
     // Allied summons without a playable Character record have no canonical player
     // action/resource data. Keep turn advancement available without inventing actions.
-    if (!activeChar) return activeTurnActor.isAlly ? [RADIAL_ACTIONS[5]] : [];
+    if (!activeChar) return activeTurnActor.isAlly ? [RADIAL_ACTIONS[6]] : [];
     const available: RadialAction[] = [RADIAL_ACTIONS[0]];
 
     if ((activeChar.knownSpells?.length || 0) > 0) available.push(RADIAL_ACTIONS[1]);
@@ -58,7 +59,8 @@ export const TokenActionHUD: React.FC<TokenActionHUDProps> = ({ x, y, cellSize }
 
     if (getBackpackItems(activeChar).length > 0) available.push(RADIAL_ACTIONS[3]);
     available.push(RADIAL_ACTIONS[4]);
-    available.push(RADIAL_ACTIONS[5]);
+    if ((activeChar.features?.length || 0) > 0) available.push(RADIAL_ACTIONS[5]);
+    available.push(RADIAL_ACTIONS[6]);
     return available;
   }, [activeTurnActor, activeChar]);
 
