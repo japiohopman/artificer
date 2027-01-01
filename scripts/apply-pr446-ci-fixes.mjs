@@ -1,32 +1,11 @@
 #!/usr/bin/env node
-/** CI fixes for PR #446: HUD test index + ActionPanel consumeAction narrowing. */
+/** CI fixes for PR #446: ActionPanel consumeAction narrowing (test already on branch). */
 import fs from 'fs';
 
-function replaceOnce(file, from, to, label) {
-  const src = fs.readFileSync(file, 'utf8');
-  if (src.includes(to) && !src.includes(from)) {
-    console.log('SKIP', file, label);
-    return;
-  }
-  if (!src.includes(from)) {
-    console.warn('MISS', file, label);
-    return;
-  }
-  fs.writeFileSync(file, src.split(from).join(to));
-  console.log('OK', file, label);
-}
+const file = 'src/components/hud/game/ActionPanel.tsx';
+let src = fs.readFileSync(file, 'utf8');
 
-replaceOnce(
-  'tests/combat_hud_layout.test.ts',
-  "expect(source).toContain('activeTurnActor.isAlly ? [RADIAL_ACTIONS[5]] : []');",
-  "expect(source).toContain('activeTurnActor.isAlly ? [RADIAL_ACTIONS[6]] : []');",
-  'End Turn index'
-);
-
-replaceOnce(
-  'src/components/hud/game/ActionPanel.tsx',
-  `    } else if (action.category === 'Features') {
-      // Features without a dedicated combat resolver still consume the inferred economy slot and log.
+const from = `    } else if (action.category === 'Features') {
       if (action.actionType) {
         consumeAction(activeChar.id, action.actionType);
       }
@@ -34,8 +13,9 @@ replaceOnce(
       setCombatActionCategory(null);
       setIsTargeting(false);
       setTargetingAction(null);
-    } else if (action.id === 'defend') {`,
-  `    } else if (action.category === 'Features') {
+    } else if (action.id === 'defend') {`;
+
+const to = `    } else if (action.category === 'Features') {
       // Only charge economy when activation was inferred; passive/riders (null actionType) are free.
       const spendable =
         action.actionType === 'actions' ||
@@ -56,8 +36,30 @@ replaceOnce(
       setCombatActionCategory(null);
       setIsTargeting(false);
       setTargetingAction(null);
-    } else if (action.id === 'defend') {`,
-  'Features consume narrow'
-);
+    } else if (action.id === 'defend') {`;
 
-console.log('Done. Commit ActionPanel + combat_hud_layout.test.ts');
+if (src.includes('const spendable =')) {
+  console.log('SKIP ActionPanel already patched');
+} else if (!src.includes(from)) {
+  console.warn('MISS ActionPanel Features block');
+  process.exitCode = 1;
+} else {
+  fs.writeFileSync(file, src.replace(from, to));
+  console.log('OK ActionPanel Features consume');
+}
+
+// tokenActionHud: allow null actionType from infer
+const hud = 'src/lib/tokenActionHud.ts';
+let h = fs.readFileSync(hud, 'utf8');
+const hFrom = "actionType?: 'actions' | 'bonusActions' | 'reactions' | 'movement' | 'objectInteractions';";
+const hTo = "actionType?: 'actions' | 'bonusActions' | 'reactions' | 'movement' | 'objectInteractions' | null;";
+if (h.includes("| null;")) {
+  console.log('SKIP tokenActionHud type');
+} else if (h.includes(hFrom)) {
+  fs.writeFileSync(hud, h.replace(hFrom, hTo));
+  console.log('OK tokenActionHud actionType null');
+} else {
+  console.warn('MISS tokenActionHud actionType');
+}
+
+console.log('Done. Commit ActionPanel + tokenActionHud if changed.');
