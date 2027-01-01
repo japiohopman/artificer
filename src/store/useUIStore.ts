@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 export type ExplorerTab = 'enemies' | 'materials' | 'equipment' | 'key' | 'books' | 'spells' | 'transport' | 'gods';
-export type CombatActionCategory = 'Attack' | 'Spell' | 'Move' | 'Backpack' | 'Defend' | null;
+export type CombatActionCategory = 'Attack' | 'Spell' | 'Move' | 'Backpack' | 'Defend' | 'Features' | null;
 
 interface UIState {
   // Navigation
@@ -88,13 +88,12 @@ interface UIState {
   setSelectedDiceTheme: (theme: string) => void;
   setSelectedDiceColor: (color: string) => void;
   setIsLoading: (isLoading: boolean, message?: string, art?: string) => void;
-  
-  setSearchQuery: (query: string) => void;
   setGameMode: (mode: 'exploration' | 'combat') => void;
   setActiveBottomHub: (hub: 'chat' | 'legend' | 'actions') => void;
+  setSearchQuery: (query: string) => void;
   setFocusedItem: (item: any | null) => void;
-  setInspectingItem: (data: { item: any; sourceId: string; index?: number; itemId?: string; slot?: string; } | null) => void;
-  setItemActionMenu: (menu: { item: any; sourceId: string; index?: number; slot?: string; position: { x: number; y: number } } | null) => void;
+  setInspectingItem: (item: any | null) => void;
+  setItemActionMenu: (menu: any | null) => void;
   setIsProfileMenuOpen: (isOpen: boolean) => void;
   setIsMonsterProfileOpen: (isOpen: boolean) => void;
   setIsTransportProfileOpen: (isOpen: boolean) => void;
@@ -109,15 +108,15 @@ interface UIState {
 export const useUIStore = create<UIState>((set) => ({
   gameMode: 'exploration',
   activeBottomHub: 'chat',
-  viewMode: 'collection',
+  viewMode: 'combat',
   currentView: 'world',
   explorerTab: 'enemies',
   isDevKitOpen: false,
-  isExplorerOpen: true,
+  isExplorerOpen: false,
   isJournalOpen: false,
   isWorldPanelOpen: false,
   isCharacterPanelOpen: false,
-  activeCharacterTab: 'equipment',
+  activeCharacterTab: 'stats',
   dynamicNavButtons: [],
   isAdvancedRollerOpen: false,
   chatExpanded: false,
@@ -126,13 +125,11 @@ export const useUIStore = create<UIState>((set) => ({
   isMapLegendOpen: false,
   isMapPanEnabled: true,
   isGridVisible: true,
-  selectedDiceTheme: 'default',
-  selectedDiceColor: '#8b0000',
-
+  selectedDiceTheme: 'classic',
+  selectedDiceColor: '#d4af37',
   isLoading: false,
   loadingMessage: 'Loading...',
   loadingArt: null,
-
   isProfileMenuOpen: false,
   isMonsterProfileOpen: false,
   isTransportProfileOpen: false,
@@ -141,11 +138,9 @@ export const useUIStore = create<UIState>((set) => ({
   isSettingsOpen: false,
   isGameOver: false,
   searchQuery: '',
-
   combatActionCategory: null,
   isTargeting: false,
   targetingAction: null,
-  
   focusedItem: null,
   inspectingItem: null,
   itemActionMenu: null,
