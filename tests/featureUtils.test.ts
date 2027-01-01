@@ -3,6 +3,7 @@ import {
   characterHasFeature,
   featureIndexEquals,
   normalizeFeatureIndex,
+  stripRulesetFeatureSuffix,
   inferFeatureActionType,
 } from "../src/lib/featureUtils";
 
@@ -13,9 +14,15 @@ describe("featureUtils", () => {
     expect(normalizeFeatureIndex("sneak_attack")).toBe("sneak_attack");
   });
 
-  test("featureIndexEquals tolerates hyphen and underscore", () => {
+  test("stripRulesetFeatureSuffix removes trailing _2024", () => {
+    expect(stripRulesetFeatureSuffix("second_wind_2024")).toBe("second_wind");
+    expect(stripRulesetFeatureSuffix("sneak-attack")).toBe("sneak_attack");
+  });
+
+  test("featureIndexEquals tolerates hyphen, underscore, and _2024", () => {
     expect(featureIndexEquals("sneak-attack", "sneak_attack")).toBe(true);
-    expect(featureIndexEquals("uncanny_dodge", "uncanny-dodge")).toBe(true);
+    expect(featureIndexEquals("second_wind_2024", "second_wind")).toBe(true);
+    expect(featureIndexEquals("second-wind", "second_wind_2024")).toBe(true);
     expect(featureIndexEquals("second-wind", "action-surge")).toBe(false);
   });
 
@@ -26,9 +33,18 @@ describe("featureUtils", () => {
     expect(characterHasFeature(features, "cunning-action")).toBe(false);
   });
 
-  test("inferFeatureActionType reads bonus/reaction from text", () => {
-    expect(inferFeatureActionType({ name: "Cunning Action", desc: "You can take a bonus action..." })).toBe("bonusActions");
-    expect(inferFeatureActionType({ name: "Uncanny Dodge", desc: ["Use your reaction to halve damage."] })).toBe("reactions");
-    expect(inferFeatureActionType({ name: "Second Wind", desc: "On your turn as a bonus action..." })).toBe("bonusActions");
+  test("inferFeatureActionType uses activation wording only", () => {
+    expect(
+      inferFeatureActionType({ name: "Cunning Action", desc: "You can take a bonus action to Dash." })
+    ).toBe("bonusActions");
+    expect(
+      inferFeatureActionType({ name: "Uncanny Dodge", desc: ["Use your reaction to halve damage."] })
+    ).toBe("reactions");
+    expect(
+      inferFeatureActionType({
+        name: "Devious Strikes",
+        desc: "A Dazed target cannot take a bonus action.",
+      })
+    ).toBe("actions");
   });
 });

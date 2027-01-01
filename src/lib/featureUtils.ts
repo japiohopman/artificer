@@ -10,15 +10,17 @@ export function normalizeFeatureIndex(index: string | undefined | null): string 
     .replace(/[\s-]+/g, '_');
 }
 
-/** True if a and b refer to the same feature (ignoring - vs _). */
+/** Strip trailing _2024 used in level tables that point at versioned 24/ assets. */
+export function stripRulesetFeatureSuffix(index: string): string {
+  return normalizeFeatureIndex(index).replace(/_2024$/, '');
+}
+
+/** True if a and b refer to the same feature (ignoring - vs _ and optional _2024). */
 export function featureIndexEquals(a: string | undefined | null, b: string | undefined | null): boolean {
-  const na = normalizeFeatureIndex(a);
-  const nb = normalizeFeatureIndex(b);
+  const na = stripRulesetFeatureSuffix(a || '');
+  const nb = stripRulesetFeatureSuffix(b || '');
   if (!na || !nb) return false;
-  if (na === nb) return true;
-  // Tolerate trailing ruleset suffix stored on some 2024 assets
-  const strip = (s: string) => s.replace(/_2024$/, '');
-  return strip(na) === strip(nb);
+  return na === nb;
 }
 
 export function characterHasFeature(
@@ -41,6 +43,7 @@ export function getFeatureDescription(feature: any): string {
 
 /**
  * Infer combat action economy from feature text / tags when explicit fields are missing.
+ * Prefer activation wording ("as a bonus action") over incidental mentions.
  */
 export function inferFeatureActionType(
   feature: any
@@ -51,8 +54,12 @@ export function inferFeatureActionType(
   if (explicit === 'movement') return 'movement';
 
   const blob = `${feature?.name || ''} ${getFeatureDescription(feature)}`.toLowerCase();
-  if (/\bbonus action\b/.test(blob)) return 'bonusActions';
-  if (/\breaction\b/.test(blob)) return 'reactions';
-  if (/\bpassive\b/.test(blob) || /\byou always\b/.test(blob)) return 'actions';
+  // Activation phrases only — avoid false positives like "cannot take a bonus action"
+  if (/\bas a bonus action\b|\byou can take a bonus action\b|\bas your bonus action\b/.test(blob)) {
+    return 'bonusActions';
+  }
+  if (/\bas a reaction\b|\byou can use your reaction\b|\buse your reaction\b/.test(blob)) {
+    return 'reactions';
+  }
   return 'actions';
 }
