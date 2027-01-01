@@ -6,6 +6,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { GameIcon, GameIconName } from '../../game_icons';
 import { motion } from 'motion/react';
 import { cn } from '../../lib/utils';
+import { characterHasFeature, getFeatureDescription, normalizeFeatureIndex } from '../../lib/featureUtils';
 
 interface CombatActionProps {
   icon: GameIconName;
@@ -188,7 +189,7 @@ export const CombatActions: React.FC = () => {
     );
 
     // Special Actions
-    const hasSneakAttack = activeCharacter.features?.some(f => f.index === 'sneak-attack');
+    const hasSneakAttack = characterHasFeature(activeCharacter.features, 'sneak-attack', 'sneak_attack');
     const isRogue = activeCharacter.class?.toLowerCase().includes('rogue') || activeCharacter.class?.toLowerCase().includes('thief');
     
     if (hasSneakAttack || (isRogue && activeCharacter.level >= 1)) {
@@ -228,7 +229,7 @@ export const CombatActions: React.FC = () => {
     }
 
     // Uncanny Dodge (Level 5 Rogue)
-    const hasUncannyDodge = activeCharacter.features?.some(f => f.index === 'uncanny-dodge' || f.index === 'uncanny_dodge');
+    const hasUncannyDodge = characterHasFeature(activeCharacter.features, 'uncanny-dodge', 'uncanny_dodge');
     if (hasUncannyDodge || (isRogue && activeCharacter.level >= 5)) {
       actions.push(
         <CombatActionCard 
@@ -303,7 +304,7 @@ export const CombatActions: React.FC = () => {
       }
 
       // Dual Personalities (Specific feature check)
-      const hasDualPersonalities = activeCharacter.features?.some(f => f.index === 'dual-personalities' || f.index === 'dual_personalities');
+      const hasDualPersonalities = characterHasFeature(activeCharacter.features, 'dual-personalities', 'dual_personalities');
       if (hasDualPersonalities) {
         actions.push(
           <CombatActionCard 

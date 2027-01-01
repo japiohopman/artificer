@@ -43,6 +43,101 @@ export interface FolderNode {
   children: Array<FolderNode | FileNode>;
 }
 
+export const ICON_ID_COLLISIONS: Record<string, string[]> = {
+  "attack": [
+    "/assets/icons/svg/action/attack.svg",
+    "/assets/icons/svg/activity/attack.svg"
+  ],
+  "move": [
+    "/assets/icons/svg/action/move.svg",
+    "/assets/icons/svg/editor/move.svg"
+  ],
+  "enchantment": [
+    "/assets/icons/svg/active-effects/enchantment.svg",
+    "/assets/icons/svg/schools/enchantment.svg"
+  ],
+  "save": [
+    "/assets/icons/svg/activity/save.svg",
+    "/assets/icons/svg/editor/save.svg"
+  ],
+  "blinded": [
+    "/assets/icons/svg/character/blinded.svg",
+    "/assets/icons/svg/statuses/blinded.svg"
+  ],
+  "burning": [
+    "/assets/icons/svg/character/burning.svg",
+    "/assets/icons/svg/statuses/burning.svg"
+  ],
+  "charmed": [
+    "/assets/icons/svg/character/charmed.svg",
+    "/assets/icons/svg/statuses/charmed.svg"
+  ],
+  "deafened": [
+    "/assets/icons/svg/character/deafened.svg",
+    "/assets/icons/svg/statuses/deafened.svg"
+  ],
+  "exhaustion": [
+    "/assets/icons/svg/character/exhaustion.svg",
+    "/assets/icons/svg/statuses/exhaustion.svg"
+  ],
+  "frightened": [
+    "/assets/icons/svg/character/frightened.svg",
+    "/assets/icons/svg/statuses/frightened.svg"
+  ],
+  "grappled": [
+    "/assets/icons/svg/character/grappled.svg",
+    "/assets/icons/svg/statuses/grappled.svg"
+  ],
+  "incapacitated": [
+    "/assets/icons/svg/character/incapacitated.svg",
+    "/assets/icons/svg/statuses/incapacitated.svg"
+  ],
+  "invisible": [
+    "/assets/icons/svg/character/invisible.svg",
+    "/assets/icons/svg/statuses/invisible.svg"
+  ],
+  "paralyzed": [
+    "/assets/icons/svg/character/paralyzed.svg",
+    "/assets/icons/svg/statuses/paralyzed.svg"
+  ],
+  "petrified": [
+    "/assets/icons/svg/character/petrified.svg",
+    "/assets/icons/svg/statuses/petrified.svg"
+  ],
+  "poisoned": [
+    "/assets/icons/svg/character/poisoned.svg",
+    "/assets/icons/svg/statuses/poisoned.svg"
+  ],
+  "prone": [
+    "/assets/icons/svg/character/prone.svg",
+    "/assets/icons/svg/statuses/prone.svg"
+  ],
+  "restrained": [
+    "/assets/icons/svg/character/restrained.svg",
+    "/assets/icons/svg/statuses/restrained.svg"
+  ],
+  "stunned": [
+    "/assets/icons/svg/character/stunned.svg",
+    "/assets/icons/svg/statuses/stunned.svg"
+  ],
+  "unconscious": [
+    "/assets/icons/svg/character/unconscious.svg",
+    "/assets/icons/svg/statuses/unconscious.svg"
+  ],
+  "loot": [
+    "/assets/icons/svg/currency/loot.svg",
+    "/assets/icons/svg/items/loot.svg"
+  ],
+  "weapon": [
+    "/assets/icons/svg/equipment_doll/weapon.svg",
+    "/assets/icons/svg/items/weapon.svg"
+  ],
+  "subclass": [
+    "/assets/icons/svg/items/subclass.svg",
+    "/assets/icons/svg/subclass.svg"
+  ]
+};
+
 export const ALL_ICONS: Record<string, IconDefinition> = {
   "cha": {
     "name": "cha",
@@ -1241,12 +1336,28 @@ export const ALL_ICONS: Record<string, IconDefinition> = {
     "description": "A symbolic icon representing Item.",
     "viewBox": "0 0 512 512"
   },
+  "audio-lab": {
+    "name": "audio-lab",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/audio-lab.svg",
+    "label": "Audio Lab",
+    "description": "A symbolic icon representing Audio Lab.",
+    "viewBox": "0 0 512 512"
+  },
   "collapse": {
     "name": "collapse",
     "category": "editor",
     "path": "/assets/icons/svg/editor/collapse.svg",
     "label": "Collapse",
     "description": "A symbolic icon representing Collapse.",
+    "viewBox": "0 0 512 512"
+  },
+  "combat-tester": {
+    "name": "combat-tester",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/combat-tester.svg",
+    "label": "Combat Tester",
+    "description": "A symbolic icon representing Combat Tester.",
     "viewBox": "0 0 512 512"
   },
   "copy": {
@@ -1281,6 +1392,14 @@ export const ALL_ICONS: Record<string, IconDefinition> = {
     "description": "A symbolic icon representing Devkit.",
     "viewBox": "0 0 512 512"
   },
+  "doors": {
+    "name": "doors",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/doors.svg",
+    "label": "Doors",
+    "description": "A symbolic icon representing Doors.",
+    "viewBox": "0 0 512 512"
+  },
   "duplicate": {
     "name": "duplicate",
     "category": "editor",
@@ -1289,12 +1408,68 @@ export const ALL_ICONS: Record<string, IconDefinition> = {
     "description": "A symbolic icon representing Duplicate.",
     "viewBox": "0 0 512 512"
   },
+  "eraser": {
+    "name": "eraser",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/eraser.svg",
+    "label": "Eraser",
+    "description": "A symbolic icon representing Eraser.",
+    "viewBox": "0 0 512 512"
+  },
   "expand": {
     "name": "expand",
     "category": "editor",
     "path": "/assets/icons/svg/editor/expand.svg",
     "label": "Expand",
     "description": "A symbolic icon representing Expand.",
+    "viewBox": "0 0 512 512"
+  },
+  "eye-off": {
+    "name": "eye-off",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/eye-off.svg",
+    "label": "Hidden",
+    "description": "A symbolic icon representing Hidden.",
+    "viewBox": "0 0 512 512"
+  },
+  "eye": {
+    "name": "eye",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/eye.svg",
+    "label": "Visible",
+    "description": "A symbolic icon representing Visible.",
+    "viewBox": "0 0 512 512"
+  },
+  "generators": {
+    "name": "generators",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/generators.svg",
+    "label": "Generators",
+    "description": "A symbolic icon representing Generators.",
+    "viewBox": "0 0 512 512"
+  },
+  "hue-lamps": {
+    "name": "hue-lamps",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/hue-lamps.svg",
+    "label": "Hue Lamps",
+    "description": "A symbolic icon representing Hue Lamps.",
+    "viewBox": "0 0 512 512"
+  },
+  "inspectors": {
+    "name": "inspectors",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/inspectors.svg",
+    "label": "Inspectors",
+    "description": "A symbolic icon representing Inspectors.",
+    "viewBox": "0 0 512 512"
+  },
+  "layers": {
+    "name": "layers",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/layers.svg",
+    "label": "Layers",
+    "description": "A symbolic icon representing Layers.",
     "viewBox": "0 0 512 512"
   },
   "map_marker": {
@@ -1306,6 +1481,46 @@ export const ALL_ICONS: Record<string, IconDefinition> = {
     "viewBox": "0 0 512 512",
     "usage": "also could be used for Wold atlas poi point of interest  ",
     "usedIn": "editor setting new location nodes"
+  },
+  "measure": {
+    "name": "measure",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/measure.svg",
+    "label": "Measure",
+    "description": "A symbolic icon representing Measure.",
+    "viewBox": "0 0 512 512"
+  },
+  "objects": {
+    "name": "objects",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/objects.svg",
+    "label": "Objects",
+    "description": "A symbolic icon representing Objects.",
+    "viewBox": "0 0 512 512"
+  },
+  "padlock-open": {
+    "name": "padlock-open",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/padlock-open.svg",
+    "label": "Unlock",
+    "description": "A symbolic icon representing Unlock.",
+    "viewBox": "0 0 512 512"
+  },
+  "padlock": {
+    "name": "padlock",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/padlock.svg",
+    "label": "Lock",
+    "description": "A symbolic icon representing Lock.",
+    "viewBox": "0 0 512 512"
+  },
+  "pan": {
+    "name": "pan",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/pan.svg",
+    "label": "Pan",
+    "description": "A symbolic icon representing Pan.",
+    "viewBox": "0 0 512 512"
   },
   "paste": {
     "name": "paste",
@@ -1331,12 +1546,28 @@ export const ALL_ICONS: Record<string, IconDefinition> = {
     "description": "A symbolic icon representing Resize.",
     "viewBox": "0 0 512 512"
   },
+  "room": {
+    "name": "room",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/room.svg",
+    "label": "Room",
+    "description": "A symbolic icon representing Room.",
+    "viewBox": "0 0 512 512"
+  },
   "scissors": {
     "name": "scissors",
     "category": "editor",
     "path": "/assets/icons/svg/editor/scissors.svg",
     "label": "Scissors",
     "description": "A symbolic icon representing Scissors.",
+    "viewBox": "0 0 512 512"
+  },
+  "select": {
+    "name": "select",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/select.svg",
+    "label": "Select",
+    "description": "A symbolic icon representing Select.",
     "viewBox": "0 0 512 512"
   },
   "settings": {
@@ -1347,12 +1578,36 @@ export const ALL_ICONS: Record<string, IconDefinition> = {
     "description": "A symbolic icon representing Settings.",
     "viewBox": "0 0 512 512"
   },
+  "terrain": {
+    "name": "terrain",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/terrain.svg",
+    "label": "Terrain",
+    "description": "A symbolic icon representing Terrain.",
+    "viewBox": "0 0 512 512"
+  },
+  "tokens": {
+    "name": "tokens",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/tokens.svg",
+    "label": "Tokens",
+    "description": "A symbolic icon representing Tokens.",
+    "viewBox": "0 0 512 512"
+  },
   "undo": {
     "name": "undo",
     "category": "editor",
     "path": "/assets/icons/svg/editor/undo.svg",
     "label": "Undo",
     "description": "A symbolic icon representing Undo.",
+    "viewBox": "0 0 512 512"
+  },
+  "walls": {
+    "name": "walls",
+    "category": "editor",
+    "path": "/assets/icons/svg/editor/walls.svg",
+    "label": "Walls",
+    "description": "A symbolic icon representing Walls.",
     "viewBox": "0 0 512 512"
   },
   "back": {
@@ -1755,14 +2010,6 @@ export const ALL_ICONS: Record<string, IconDefinition> = {
     "description": "A symbolic icon representing Expertise.",
     "viewBox": "0 0 512 512"
   },
-  "fighter_fighting_style": {
-    "name": "fighter_fighting_style",
-    "category": "features",
-    "path": "/assets/icons/svg/features/fighter_fighting_style.svg",
-    "label": "Fighter Fighting Style",
-    "description": "A symbolic icon representing Fighter Fighting Style.",
-    "viewBox": "0 0 512 512"
-  },
   "fighter_fighting_style_archery": {
     "name": "fighter_fighting_style_archery",
     "category": "features",
@@ -1809,6 +2056,14 @@ export const ALL_ICONS: Record<string, IconDefinition> = {
     "path": "/assets/icons/svg/features/fighter_fighting_style_two_weapon_fighting.svg",
     "label": "Fighter Fighting Style Two Weapon Fighting",
     "description": "A symbolic icon representing Fighter Fighting Style Two Weapon Fighting.",
+    "viewBox": "0 0 512 512"
+  },
+  "fighter_fighting_style": {
+    "name": "fighter_fighting_style",
+    "category": "features",
+    "path": "/assets/icons/svg/features/fighter_fighting_style.svg",
+    "label": "Fighter Fighting Style",
+    "description": "A symbolic icon representing Fighter Fighting Style.",
     "viewBox": "0 0 512 512"
   },
   "fighting_style_defense": {
@@ -2051,20 +2306,20 @@ export const ALL_ICONS: Record<string, IconDefinition> = {
     "description": "A symbolic icon representing Hourglass.",
     "viewBox": "0 0 512 512"
   },
-  "paper": {
-    "name": "paper",
-    "category": "minigame",
-    "path": "/assets/icons/svg/minigame/paper.svg",
-    "label": "Paper",
-    "description": "A symbolic icon representing Paper.",
-    "viewBox": "0 0 512 512"
-  },
   "paper_button": {
     "name": "paper_button",
     "category": "minigame",
     "path": "/assets/icons/svg/minigame/paper_button.svg",
     "label": "Paper Button",
     "description": "A symbolic icon representing Paper Button.",
+    "viewBox": "0 0 512 512"
+  },
+  "paper": {
+    "name": "paper",
+    "category": "minigame",
+    "path": "/assets/icons/svg/minigame/paper.svg",
+    "label": "Paper",
+    "description": "A symbolic icon representing Paper.",
     "viewBox": "0 0 512 512"
   },
   "pickup_card": {
@@ -2083,20 +2338,20 @@ export const ALL_ICONS: Record<string, IconDefinition> = {
     "description": "A symbolic icon representing Play Card.",
     "viewBox": "0 0 512 512"
   },
-  "rock": {
-    "name": "rock",
-    "category": "minigame",
-    "path": "/assets/icons/svg/minigame/rock.svg",
-    "label": "Rock",
-    "description": "A symbolic icon representing Rock.",
-    "viewBox": "0 0 512 512"
-  },
   "rock_button": {
     "name": "rock_button",
     "category": "minigame",
     "path": "/assets/icons/svg/minigame/rock_button.svg",
     "label": "Rock Button",
     "description": "A symbolic icon representing Rock Button.",
+    "viewBox": "0 0 512 512"
+  },
+  "rock": {
+    "name": "rock",
+    "category": "minigame",
+    "path": "/assets/icons/svg/minigame/rock.svg",
+    "label": "Rock",
+    "description": "A symbolic icon representing Rock.",
     "viewBox": "0 0 512 512"
   },
   "scissors_button": {
@@ -3659,20 +3914,20 @@ export const ALL_ICONS: Record<string, IconDefinition> = {
     "description": "A symbolic icon representing Vitality.",
     "viewBox": "0 0 512 512"
   },
-  "volume": {
-    "name": "volume",
-    "category": "ui",
-    "path": "/assets/icons/svg/ui/volume.svg",
-    "label": "Volume",
-    "description": "A symbolic icon representing Volume.",
-    "viewBox": "0 0 512 512"
-  },
   "volume_x": {
     "name": "volume_x",
     "category": "ui",
     "path": "/assets/icons/svg/ui/volume_x.svg",
     "label": "Volume X",
     "description": "A symbolic icon representing Volume X.",
+    "viewBox": "0 0 512 512"
+  },
+  "volume": {
+    "name": "volume",
+    "category": "ui",
+    "path": "/assets/icons/svg/ui/volume.svg",
+    "label": "Volume",
+    "description": "A symbolic icon representing Volume.",
     "viewBox": "0 0 512 512"
   },
   "weight": {
@@ -5442,12 +5697,28 @@ export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = {
     }
   },
   "editor": {
+    "audio-lab": {
+      "name": "audio-lab",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/audio-lab.svg",
+      "label": "Audio Lab",
+      "description": "A symbolic icon representing Audio Lab.",
+      "viewBox": "0 0 512 512"
+    },
     "collapse": {
       "name": "collapse",
       "category": "editor",
       "path": "/assets/icons/svg/editor/collapse.svg",
       "label": "Collapse",
       "description": "A symbolic icon representing Collapse.",
+      "viewBox": "0 0 512 512"
+    },
+    "combat-tester": {
+      "name": "combat-tester",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/combat-tester.svg",
+      "label": "Combat Tester",
+      "description": "A symbolic icon representing Combat Tester.",
       "viewBox": "0 0 512 512"
     },
     "copy": {
@@ -5482,6 +5753,14 @@ export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = {
       "description": "A symbolic icon representing Devkit.",
       "viewBox": "0 0 512 512"
     },
+    "doors": {
+      "name": "doors",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/doors.svg",
+      "label": "Doors",
+      "description": "A symbolic icon representing Doors.",
+      "viewBox": "0 0 512 512"
+    },
     "duplicate": {
       "name": "duplicate",
       "category": "editor",
@@ -5490,12 +5769,68 @@ export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = {
       "description": "A symbolic icon representing Duplicate.",
       "viewBox": "0 0 512 512"
     },
+    "eraser": {
+      "name": "eraser",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/eraser.svg",
+      "label": "Eraser",
+      "description": "A symbolic icon representing Eraser.",
+      "viewBox": "0 0 512 512"
+    },
     "expand": {
       "name": "expand",
       "category": "editor",
       "path": "/assets/icons/svg/editor/expand.svg",
       "label": "Expand",
       "description": "A symbolic icon representing Expand.",
+      "viewBox": "0 0 512 512"
+    },
+    "eye-off": {
+      "name": "eye-off",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/eye-off.svg",
+      "label": "Hidden",
+      "description": "A symbolic icon representing Hidden.",
+      "viewBox": "0 0 512 512"
+    },
+    "eye": {
+      "name": "eye",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/eye.svg",
+      "label": "Visible",
+      "description": "A symbolic icon representing Visible.",
+      "viewBox": "0 0 512 512"
+    },
+    "generators": {
+      "name": "generators",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/generators.svg",
+      "label": "Generators",
+      "description": "A symbolic icon representing Generators.",
+      "viewBox": "0 0 512 512"
+    },
+    "hue-lamps": {
+      "name": "hue-lamps",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/hue-lamps.svg",
+      "label": "Hue Lamps",
+      "description": "A symbolic icon representing Hue Lamps.",
+      "viewBox": "0 0 512 512"
+    },
+    "inspectors": {
+      "name": "inspectors",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/inspectors.svg",
+      "label": "Inspectors",
+      "description": "A symbolic icon representing Inspectors.",
+      "viewBox": "0 0 512 512"
+    },
+    "layers": {
+      "name": "layers",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/layers.svg",
+      "label": "Layers",
+      "description": "A symbolic icon representing Layers.",
       "viewBox": "0 0 512 512"
     },
     "map_marker": {
@@ -5508,12 +5843,52 @@ export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = {
       "usage": "also could be used for Wold atlas poi point of interest  ",
       "usedIn": "editor setting new location nodes"
     },
+    "measure": {
+      "name": "measure",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/measure.svg",
+      "label": "Measure",
+      "description": "A symbolic icon representing Measure.",
+      "viewBox": "0 0 512 512"
+    },
     "move": {
       "name": "move",
       "category": "editor",
       "path": "/assets/icons/svg/editor/move.svg",
       "label": "Move",
       "description": "A symbolic icon representing Move.",
+      "viewBox": "0 0 512 512"
+    },
+    "objects": {
+      "name": "objects",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/objects.svg",
+      "label": "Objects",
+      "description": "A symbolic icon representing Objects.",
+      "viewBox": "0 0 512 512"
+    },
+    "padlock-open": {
+      "name": "padlock-open",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/padlock-open.svg",
+      "label": "Unlock",
+      "description": "A symbolic icon representing Unlock.",
+      "viewBox": "0 0 512 512"
+    },
+    "padlock": {
+      "name": "padlock",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/padlock.svg",
+      "label": "Lock",
+      "description": "A symbolic icon representing Lock.",
+      "viewBox": "0 0 512 512"
+    },
+    "pan": {
+      "name": "pan",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/pan.svg",
+      "label": "Pan",
+      "description": "A symbolic icon representing Pan.",
       "viewBox": "0 0 512 512"
     },
     "paste": {
@@ -5540,6 +5915,14 @@ export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = {
       "description": "A symbolic icon representing Resize.",
       "viewBox": "0 0 512 512"
     },
+    "room": {
+      "name": "room",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/room.svg",
+      "label": "Room",
+      "description": "A symbolic icon representing Room.",
+      "viewBox": "0 0 512 512"
+    },
     "save": {
       "name": "save",
       "category": "editor",
@@ -5556,6 +5939,14 @@ export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = {
       "description": "A symbolic icon representing Scissors.",
       "viewBox": "0 0 512 512"
     },
+    "select": {
+      "name": "select",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/select.svg",
+      "label": "Select",
+      "description": "A symbolic icon representing Select.",
+      "viewBox": "0 0 512 512"
+    },
     "settings": {
       "name": "settings",
       "category": "editor",
@@ -5564,12 +5955,36 @@ export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = {
       "description": "A symbolic icon representing Settings.",
       "viewBox": "0 0 512 512"
     },
+    "terrain": {
+      "name": "terrain",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/terrain.svg",
+      "label": "Terrain",
+      "description": "A symbolic icon representing Terrain.",
+      "viewBox": "0 0 512 512"
+    },
+    "tokens": {
+      "name": "tokens",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/tokens.svg",
+      "label": "Tokens",
+      "description": "A symbolic icon representing Tokens.",
+      "viewBox": "0 0 512 512"
+    },
     "undo": {
       "name": "undo",
       "category": "editor",
       "path": "/assets/icons/svg/editor/undo.svg",
       "label": "Undo",
       "description": "A symbolic icon representing Undo.",
+      "viewBox": "0 0 512 512"
+    },
+    "walls": {
+      "name": "walls",
+      "category": "editor",
+      "path": "/assets/icons/svg/editor/walls.svg",
+      "label": "Walls",
+      "description": "A symbolic icon representing Walls.",
       "viewBox": "0 0 512 512"
     }
   },
@@ -5980,14 +6395,6 @@ export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = {
       "description": "A symbolic icon representing Expertise.",
       "viewBox": "0 0 512 512"
     },
-    "fighter_fighting_style": {
-      "name": "fighter_fighting_style",
-      "category": "features",
-      "path": "/assets/icons/svg/features/fighter_fighting_style.svg",
-      "label": "Fighter Fighting Style",
-      "description": "A symbolic icon representing Fighter Fighting Style.",
-      "viewBox": "0 0 512 512"
-    },
     "fighter_fighting_style_archery": {
       "name": "fighter_fighting_style_archery",
       "category": "features",
@@ -6034,6 +6441,14 @@ export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = {
       "path": "/assets/icons/svg/features/fighter_fighting_style_two_weapon_fighting.svg",
       "label": "Fighter Fighting Style Two Weapon Fighting",
       "description": "A symbolic icon representing Fighter Fighting Style Two Weapon Fighting.",
+      "viewBox": "0 0 512 512"
+    },
+    "fighter_fighting_style": {
+      "name": "fighter_fighting_style",
+      "category": "features",
+      "path": "/assets/icons/svg/features/fighter_fighting_style.svg",
+      "label": "Fighter Fighting Style",
+      "description": "A symbolic icon representing Fighter Fighting Style.",
       "viewBox": "0 0 512 512"
     },
     "fighting_style_defense": {
@@ -6256,20 +6671,20 @@ export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = {
       "description": "A symbolic icon representing Hourglass.",
       "viewBox": "0 0 512 512"
     },
-    "paper": {
-      "name": "paper",
-      "category": "minigame",
-      "path": "/assets/icons/svg/minigame/paper.svg",
-      "label": "Paper",
-      "description": "A symbolic icon representing Paper.",
-      "viewBox": "0 0 512 512"
-    },
     "paper_button": {
       "name": "paper_button",
       "category": "minigame",
       "path": "/assets/icons/svg/minigame/paper_button.svg",
       "label": "Paper Button",
       "description": "A symbolic icon representing Paper Button.",
+      "viewBox": "0 0 512 512"
+    },
+    "paper": {
+      "name": "paper",
+      "category": "minigame",
+      "path": "/assets/icons/svg/minigame/paper.svg",
+      "label": "Paper",
+      "description": "A symbolic icon representing Paper.",
       "viewBox": "0 0 512 512"
     },
     "pickup_card": {
@@ -6288,20 +6703,20 @@ export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = {
       "description": "A symbolic icon representing Play Card.",
       "viewBox": "0 0 512 512"
     },
-    "rock": {
-      "name": "rock",
-      "category": "minigame",
-      "path": "/assets/icons/svg/minigame/rock.svg",
-      "label": "Rock",
-      "description": "A symbolic icon representing Rock.",
-      "viewBox": "0 0 512 512"
-    },
     "rock_button": {
       "name": "rock_button",
       "category": "minigame",
       "path": "/assets/icons/svg/minigame/rock_button.svg",
       "label": "Rock Button",
       "description": "A symbolic icon representing Rock Button.",
+      "viewBox": "0 0 512 512"
+    },
+    "rock": {
+      "name": "rock",
+      "category": "minigame",
+      "path": "/assets/icons/svg/minigame/rock.svg",
+      "label": "Rock",
+      "description": "A symbolic icon representing Rock.",
       "viewBox": "0 0 512 512"
     },
     "scissors_button": {
@@ -7834,20 +8249,20 @@ export const SVG_CATEGORIES: Record<string, Record<string, IconDefinition>> = {
       "description": "A symbolic icon representing Vitality.",
       "viewBox": "0 0 512 512"
     },
-    "volume": {
-      "name": "volume",
-      "category": "ui",
-      "path": "/assets/icons/svg/ui/volume.svg",
-      "label": "Volume",
-      "description": "A symbolic icon representing Volume.",
-      "viewBox": "0 0 512 512"
-    },
     "volume_x": {
       "name": "volume_x",
       "category": "ui",
       "path": "/assets/icons/svg/ui/volume_x.svg",
       "label": "Volume X",
       "description": "A symbolic icon representing Volume X.",
+      "viewBox": "0 0 512 512"
+    },
+    "volume": {
+      "name": "volume",
+      "category": "ui",
+      "path": "/assets/icons/svg/ui/volume.svg",
+      "label": "Volume",
+      "description": "A symbolic icon representing Volume.",
       "viewBox": "0 0 512 512"
     },
     "weight": {
@@ -8670,20 +9085,20 @@ export const ICON_CATEGORIES: IconCategory[] = [
         "description": "A symbolic icon representing Vitality.",
         "viewBox": "0 0 512 512"
       },
-      "volume": {
-        "name": "volume",
-        "category": "ui",
-        "path": "/assets/icons/svg/ui/volume.svg",
-        "label": "Volume",
-        "description": "A symbolic icon representing Volume.",
-        "viewBox": "0 0 512 512"
-      },
       "volume_x": {
         "name": "volume_x",
         "category": "ui",
         "path": "/assets/icons/svg/ui/volume_x.svg",
         "label": "Volume X",
         "description": "A symbolic icon representing Volume X.",
+        "viewBox": "0 0 512 512"
+      },
+      "volume": {
+        "name": "volume",
+        "category": "ui",
+        "path": "/assets/icons/svg/ui/volume.svg",
+        "label": "Volume",
+        "description": "A symbolic icon representing Volume.",
         "viewBox": "0 0 512 512"
       },
       "weight": {
@@ -10503,14 +10918,6 @@ export const ICON_CATEGORIES: IconCategory[] = [
         "description": "A symbolic icon representing Expertise.",
         "viewBox": "0 0 512 512"
       },
-      "fighter_fighting_style": {
-        "name": "fighter_fighting_style",
-        "category": "features",
-        "path": "/assets/icons/svg/features/fighter_fighting_style.svg",
-        "label": "Fighter Fighting Style",
-        "description": "A symbolic icon representing Fighter Fighting Style.",
-        "viewBox": "0 0 512 512"
-      },
       "fighter_fighting_style_archery": {
         "name": "fighter_fighting_style_archery",
         "category": "features",
@@ -10557,6 +10964,14 @@ export const ICON_CATEGORIES: IconCategory[] = [
         "path": "/assets/icons/svg/features/fighter_fighting_style_two_weapon_fighting.svg",
         "label": "Fighter Fighting Style Two Weapon Fighting",
         "description": "A symbolic icon representing Fighter Fighting Style Two Weapon Fighting.",
+        "viewBox": "0 0 512 512"
+      },
+      "fighter_fighting_style": {
+        "name": "fighter_fighting_style",
+        "category": "features",
+        "path": "/assets/icons/svg/features/fighter_fighting_style.svg",
+        "label": "Fighter Fighting Style",
+        "description": "A symbolic icon representing Fighter Fighting Style.",
         "viewBox": "0 0 512 512"
       },
       "fighting_style_defense": {
@@ -10759,20 +11174,20 @@ export const ICON_CATEGORIES: IconCategory[] = [
         "description": "A symbolic icon representing Hourglass.",
         "viewBox": "0 0 512 512"
       },
-      "paper": {
-        "name": "paper",
-        "category": "minigame",
-        "path": "/assets/icons/svg/minigame/paper.svg",
-        "label": "Paper",
-        "description": "A symbolic icon representing Paper.",
-        "viewBox": "0 0 512 512"
-      },
       "paper_button": {
         "name": "paper_button",
         "category": "minigame",
         "path": "/assets/icons/svg/minigame/paper_button.svg",
         "label": "Paper Button",
         "description": "A symbolic icon representing Paper Button.",
+        "viewBox": "0 0 512 512"
+      },
+      "paper": {
+        "name": "paper",
+        "category": "minigame",
+        "path": "/assets/icons/svg/minigame/paper.svg",
+        "label": "Paper",
+        "description": "A symbolic icon representing Paper.",
         "viewBox": "0 0 512 512"
       },
       "pickup_card": {
@@ -10791,20 +11206,20 @@ export const ICON_CATEGORIES: IconCategory[] = [
         "description": "A symbolic icon representing Play Card.",
         "viewBox": "0 0 512 512"
       },
-      "rock": {
-        "name": "rock",
-        "category": "minigame",
-        "path": "/assets/icons/svg/minigame/rock.svg",
-        "label": "Rock",
-        "description": "A symbolic icon representing Rock.",
-        "viewBox": "0 0 512 512"
-      },
       "rock_button": {
         "name": "rock_button",
         "category": "minigame",
         "path": "/assets/icons/svg/minigame/rock_button.svg",
         "label": "Rock Button",
         "description": "A symbolic icon representing Rock Button.",
+        "viewBox": "0 0 512 512"
+      },
+      "rock": {
+        "name": "rock",
+        "category": "minigame",
+        "path": "/assets/icons/svg/minigame/rock.svg",
+        "label": "Rock",
+        "description": "A symbolic icon representing Rock.",
         "viewBox": "0 0 512 512"
       },
       "scissors_button": {
@@ -11655,12 +12070,28 @@ export const ICON_CATEGORIES: IconCategory[] = [
     "file": "svg/editor/",
     "description": "Development and tool icons.",
     "icons": {
+      "audio-lab": {
+        "name": "audio-lab",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/audio-lab.svg",
+        "label": "Audio Lab",
+        "description": "A symbolic icon representing Audio Lab.",
+        "viewBox": "0 0 512 512"
+      },
       "collapse": {
         "name": "collapse",
         "category": "editor",
         "path": "/assets/icons/svg/editor/collapse.svg",
         "label": "Collapse",
         "description": "A symbolic icon representing Collapse.",
+        "viewBox": "0 0 512 512"
+      },
+      "combat-tester": {
+        "name": "combat-tester",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/combat-tester.svg",
+        "label": "Combat Tester",
+        "description": "A symbolic icon representing Combat Tester.",
         "viewBox": "0 0 512 512"
       },
       "copy": {
@@ -11695,6 +12126,14 @@ export const ICON_CATEGORIES: IconCategory[] = [
         "description": "A symbolic icon representing Devkit.",
         "viewBox": "0 0 512 512"
       },
+      "doors": {
+        "name": "doors",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/doors.svg",
+        "label": "Doors",
+        "description": "A symbolic icon representing Doors.",
+        "viewBox": "0 0 512 512"
+      },
       "duplicate": {
         "name": "duplicate",
         "category": "editor",
@@ -11703,12 +12142,68 @@ export const ICON_CATEGORIES: IconCategory[] = [
         "description": "A symbolic icon representing Duplicate.",
         "viewBox": "0 0 512 512"
       },
+      "eraser": {
+        "name": "eraser",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/eraser.svg",
+        "label": "Eraser",
+        "description": "A symbolic icon representing Eraser.",
+        "viewBox": "0 0 512 512"
+      },
       "expand": {
         "name": "expand",
         "category": "editor",
         "path": "/assets/icons/svg/editor/expand.svg",
         "label": "Expand",
         "description": "A symbolic icon representing Expand.",
+        "viewBox": "0 0 512 512"
+      },
+      "eye-off": {
+        "name": "eye-off",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/eye-off.svg",
+        "label": "Hidden",
+        "description": "A symbolic icon representing Hidden.",
+        "viewBox": "0 0 512 512"
+      },
+      "eye": {
+        "name": "eye",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/eye.svg",
+        "label": "Visible",
+        "description": "A symbolic icon representing Visible.",
+        "viewBox": "0 0 512 512"
+      },
+      "generators": {
+        "name": "generators",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/generators.svg",
+        "label": "Generators",
+        "description": "A symbolic icon representing Generators.",
+        "viewBox": "0 0 512 512"
+      },
+      "hue-lamps": {
+        "name": "hue-lamps",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/hue-lamps.svg",
+        "label": "Hue Lamps",
+        "description": "A symbolic icon representing Hue Lamps.",
+        "viewBox": "0 0 512 512"
+      },
+      "inspectors": {
+        "name": "inspectors",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/inspectors.svg",
+        "label": "Inspectors",
+        "description": "A symbolic icon representing Inspectors.",
+        "viewBox": "0 0 512 512"
+      },
+      "layers": {
+        "name": "layers",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/layers.svg",
+        "label": "Layers",
+        "description": "A symbolic icon representing Layers.",
         "viewBox": "0 0 512 512"
       },
       "map_marker": {
@@ -11721,12 +12216,52 @@ export const ICON_CATEGORIES: IconCategory[] = [
         "usage": "also could be used for Wold atlas poi point of interest  ",
         "usedIn": "editor setting new location nodes"
       },
+      "measure": {
+        "name": "measure",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/measure.svg",
+        "label": "Measure",
+        "description": "A symbolic icon representing Measure.",
+        "viewBox": "0 0 512 512"
+      },
       "move": {
         "name": "move",
         "category": "editor",
         "path": "/assets/icons/svg/editor/move.svg",
         "label": "Move",
         "description": "A symbolic icon representing Move.",
+        "viewBox": "0 0 512 512"
+      },
+      "objects": {
+        "name": "objects",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/objects.svg",
+        "label": "Objects",
+        "description": "A symbolic icon representing Objects.",
+        "viewBox": "0 0 512 512"
+      },
+      "padlock-open": {
+        "name": "padlock-open",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/padlock-open.svg",
+        "label": "Unlock",
+        "description": "A symbolic icon representing Unlock.",
+        "viewBox": "0 0 512 512"
+      },
+      "padlock": {
+        "name": "padlock",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/padlock.svg",
+        "label": "Lock",
+        "description": "A symbolic icon representing Lock.",
+        "viewBox": "0 0 512 512"
+      },
+      "pan": {
+        "name": "pan",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/pan.svg",
+        "label": "Pan",
+        "description": "A symbolic icon representing Pan.",
         "viewBox": "0 0 512 512"
       },
       "paste": {
@@ -11753,6 +12288,14 @@ export const ICON_CATEGORIES: IconCategory[] = [
         "description": "A symbolic icon representing Resize.",
         "viewBox": "0 0 512 512"
       },
+      "room": {
+        "name": "room",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/room.svg",
+        "label": "Room",
+        "description": "A symbolic icon representing Room.",
+        "viewBox": "0 0 512 512"
+      },
       "save": {
         "name": "save",
         "category": "editor",
@@ -11769,6 +12312,14 @@ export const ICON_CATEGORIES: IconCategory[] = [
         "description": "A symbolic icon representing Scissors.",
         "viewBox": "0 0 512 512"
       },
+      "select": {
+        "name": "select",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/select.svg",
+        "label": "Select",
+        "description": "A symbolic icon representing Select.",
+        "viewBox": "0 0 512 512"
+      },
       "settings": {
         "name": "settings",
         "category": "editor",
@@ -11777,12 +12328,36 @@ export const ICON_CATEGORIES: IconCategory[] = [
         "description": "A symbolic icon representing Settings.",
         "viewBox": "0 0 512 512"
       },
+      "terrain": {
+        "name": "terrain",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/terrain.svg",
+        "label": "Terrain",
+        "description": "A symbolic icon representing Terrain.",
+        "viewBox": "0 0 512 512"
+      },
+      "tokens": {
+        "name": "tokens",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/tokens.svg",
+        "label": "Tokens",
+        "description": "A symbolic icon representing Tokens.",
+        "viewBox": "0 0 512 512"
+      },
       "undo": {
         "name": "undo",
         "category": "editor",
         "path": "/assets/icons/svg/editor/undo.svg",
         "label": "Undo",
         "description": "A symbolic icon representing Undo.",
+        "viewBox": "0 0 512 512"
+      },
+      "walls": {
+        "name": "walls",
+        "category": "editor",
+        "path": "/assets/icons/svg/editor/walls.svg",
+        "label": "Walls",
+        "description": "A symbolic icon representing Walls.",
         "viewBox": "0 0 512 512"
       }
     }
@@ -13673,10 +14248,24 @@ export const EXPLORER_TREE: FolderNode = {
       "children": [
         {
           "type": "file",
+          "name": "audio-lab.svg",
+          "iconId": "audio-lab",
+          "path": "editor/audio-lab.svg",
+          "fullPath": "/public/assets/icons/svg/editor/audio-lab.svg"
+        },
+        {
+          "type": "file",
           "name": "collapse.svg",
           "iconId": "collapse",
           "path": "editor/collapse.svg",
           "fullPath": "/public/assets/icons/svg/editor/collapse.svg"
+        },
+        {
+          "type": "file",
+          "name": "combat-tester.svg",
+          "iconId": "combat-tester",
+          "path": "editor/combat-tester.svg",
+          "fullPath": "/public/assets/icons/svg/editor/combat-tester.svg"
         },
         {
           "type": "file",
@@ -13708,10 +14297,24 @@ export const EXPLORER_TREE: FolderNode = {
         },
         {
           "type": "file",
+          "name": "doors.svg",
+          "iconId": "doors",
+          "path": "editor/doors.svg",
+          "fullPath": "/public/assets/icons/svg/editor/doors.svg"
+        },
+        {
+          "type": "file",
           "name": "duplicate.svg",
           "iconId": "duplicate",
           "path": "editor/duplicate.svg",
           "fullPath": "/public/assets/icons/svg/editor/duplicate.svg"
+        },
+        {
+          "type": "file",
+          "name": "eraser.svg",
+          "iconId": "eraser",
+          "path": "editor/eraser.svg",
+          "fullPath": "/public/assets/icons/svg/editor/eraser.svg"
         },
         {
           "type": "file",
@@ -13722,6 +14325,48 @@ export const EXPLORER_TREE: FolderNode = {
         },
         {
           "type": "file",
+          "name": "eye-off.svg",
+          "iconId": "eye-off",
+          "path": "editor/eye-off.svg",
+          "fullPath": "/public/assets/icons/svg/editor/eye-off.svg"
+        },
+        {
+          "type": "file",
+          "name": "eye.svg",
+          "iconId": "eye",
+          "path": "editor/eye.svg",
+          "fullPath": "/public/assets/icons/svg/editor/eye.svg"
+        },
+        {
+          "type": "file",
+          "name": "generators.svg",
+          "iconId": "generators",
+          "path": "editor/generators.svg",
+          "fullPath": "/public/assets/icons/svg/editor/generators.svg"
+        },
+        {
+          "type": "file",
+          "name": "hue-lamps.svg",
+          "iconId": "hue-lamps",
+          "path": "editor/hue-lamps.svg",
+          "fullPath": "/public/assets/icons/svg/editor/hue-lamps.svg"
+        },
+        {
+          "type": "file",
+          "name": "inspectors.svg",
+          "iconId": "inspectors",
+          "path": "editor/inspectors.svg",
+          "fullPath": "/public/assets/icons/svg/editor/inspectors.svg"
+        },
+        {
+          "type": "file",
+          "name": "layers.svg",
+          "iconId": "layers",
+          "path": "editor/layers.svg",
+          "fullPath": "/public/assets/icons/svg/editor/layers.svg"
+        },
+        {
+          "type": "file",
           "name": "map_marker.svg",
           "iconId": "map_marker",
           "path": "editor/map_marker.svg",
@@ -13729,10 +14374,45 @@ export const EXPLORER_TREE: FolderNode = {
         },
         {
           "type": "file",
+          "name": "measure.svg",
+          "iconId": "measure",
+          "path": "editor/measure.svg",
+          "fullPath": "/public/assets/icons/svg/editor/measure.svg"
+        },
+        {
+          "type": "file",
           "name": "move.svg",
           "iconId": "move",
           "path": "editor/move.svg",
           "fullPath": "/public/assets/icons/svg/editor/move.svg"
+        },
+        {
+          "type": "file",
+          "name": "objects.svg",
+          "iconId": "objects",
+          "path": "editor/objects.svg",
+          "fullPath": "/public/assets/icons/svg/editor/objects.svg"
+        },
+        {
+          "type": "file",
+          "name": "padlock-open.svg",
+          "iconId": "padlock-open",
+          "path": "editor/padlock-open.svg",
+          "fullPath": "/public/assets/icons/svg/editor/padlock-open.svg"
+        },
+        {
+          "type": "file",
+          "name": "padlock.svg",
+          "iconId": "padlock",
+          "path": "editor/padlock.svg",
+          "fullPath": "/public/assets/icons/svg/editor/padlock.svg"
+        },
+        {
+          "type": "file",
+          "name": "pan.svg",
+          "iconId": "pan",
+          "path": "editor/pan.svg",
+          "fullPath": "/public/assets/icons/svg/editor/pan.svg"
         },
         {
           "type": "file",
@@ -13757,6 +14437,13 @@ export const EXPLORER_TREE: FolderNode = {
         },
         {
           "type": "file",
+          "name": "room.svg",
+          "iconId": "room",
+          "path": "editor/room.svg",
+          "fullPath": "/public/assets/icons/svg/editor/room.svg"
+        },
+        {
+          "type": "file",
           "name": "save.svg",
           "iconId": "save",
           "path": "editor/save.svg",
@@ -13771,6 +14458,13 @@ export const EXPLORER_TREE: FolderNode = {
         },
         {
           "type": "file",
+          "name": "select.svg",
+          "iconId": "select",
+          "path": "editor/select.svg",
+          "fullPath": "/public/assets/icons/svg/editor/select.svg"
+        },
+        {
+          "type": "file",
           "name": "settings.svg",
           "iconId": "settings",
           "path": "editor/settings.svg",
@@ -13778,10 +14472,31 @@ export const EXPLORER_TREE: FolderNode = {
         },
         {
           "type": "file",
+          "name": "terrain.svg",
+          "iconId": "terrain",
+          "path": "editor/terrain.svg",
+          "fullPath": "/public/assets/icons/svg/editor/terrain.svg"
+        },
+        {
+          "type": "file",
+          "name": "tokens.svg",
+          "iconId": "tokens",
+          "path": "editor/tokens.svg",
+          "fullPath": "/public/assets/icons/svg/editor/tokens.svg"
+        },
+        {
+          "type": "file",
           "name": "undo.svg",
           "iconId": "undo",
           "path": "editor/undo.svg",
           "fullPath": "/public/assets/icons/svg/editor/undo.svg"
+        },
+        {
+          "type": "file",
+          "name": "walls.svg",
+          "iconId": "walls",
+          "path": "editor/walls.svg",
+          "fullPath": "/public/assets/icons/svg/editor/walls.svg"
         }
       ]
     },

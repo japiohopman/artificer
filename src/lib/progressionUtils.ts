@@ -254,7 +254,7 @@ export async function resolveLevelUpFeatures(
   const rawFeatures = levelData.features || [];
   const fullFeatures: any[] = await Promise.all(
     rawFeatures.map(async (f: any) => {
-      const details = await atlasService.loadFeature(f.index);
+      const details = await atlasService.loadFeature(f.index, character.ruleset);
       return details ? { ...f, ...details } : f;
     })
   );
@@ -267,7 +267,7 @@ export async function resolveLevelUpFeatures(
       if (targetSubGroup?.features) {
         const fullSubFeatures = await Promise.all(
           targetSubGroup.features.map(async (f: any) => {
-            const details = await atlasService.loadFeature(f.index);
+            const details = await atlasService.loadFeature(f.index, character.ruleset);
             return details ? { ...f, ...details, source: 'Subclass' } : { ...f, source: 'Subclass' };
           })
         );

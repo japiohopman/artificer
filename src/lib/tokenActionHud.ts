@@ -1,6 +1,7 @@
 import { Character } from '../store/useCharacterStore';
 import { GameIconName } from '../game_icons';
 import { createSpellCombatAction } from '../domain/spells/spellResolver';
+import { getFeatureDescription, inferFeatureActionType, normalizeFeatureIndex } from './featureUtils';
 
 export interface ActionHudAction {
   id: string;
@@ -87,15 +88,17 @@ export const getCharacterActions = (character: Character | null): ActionHudActio
   // 2. Class-Specific Skills / Features
   if (character.features) {
     character.features.forEach(feature => {
-      // Add all features as skill actions for now
+      const idx = normalizeFeatureIndex(feature.index || feature.name);
+      if (!idx) return;
       actions.push({
-        id: `feature-${feature.index}`,
-        name: feature.name,
+        id: `feature-${idx}`,
+        name: feature.name || idx,
         icon: 'skill',
         color: 'bg-emerald-600',
-        description: feature.desc || 'Special ability.',
-        category: 'Skills',
-        actionType: 'actions' // Default to action for now
+        description: getFeatureDescription(feature) || 'Special ability.',
+        category: 'Features',
+        actionType: inferFeatureActionType(feature),
+        data: feature
       });
     });
   }

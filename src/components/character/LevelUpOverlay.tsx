@@ -125,7 +125,7 @@ export const LevelUpOverlay: React.FC = () => {
           if (opt.desc) {
             setOptionDetails(prev => ({ ...prev, [opt.index]: opt.desc! }));
           } else {
-            atlasService.loadFeature(opt.index).then(fullFeat => {
+            atlasService.loadFeature(opt.index, (character as any)?.ruleset).then(fullFeat => {
               if (fullFeat && fullFeat.desc) {
                 const desc = Array.isArray(fullFeat.desc) ? fullFeat.desc.join('\n') : fullFeat.desc;
                 setOptionDetails(prev => ({ ...prev, [opt.index]: desc }));

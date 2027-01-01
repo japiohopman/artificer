@@ -373,7 +373,7 @@ export const CharacterCreator: React.FC = () => {
                         .flatMap((lGroup: any) => lGroup.features || []);
                     for (const fRef of subLvl1Features) {
                         if (isCancelled) return;
-                        const fData = await atlasService.loadFeature(fRef.index);
+                        const fData = await atlasService.loadFeature(fRef.index, snapshotRuleset);
                         if (fData && !isCancelled) {
                             features.push({
                                 ...fData,
@@ -457,7 +457,7 @@ export const CharacterCreator: React.FC = () => {
                 if (lvlData?.features) {
                     for (const fRef of lvlData.features) {
                         if (isCancelled) return;
-                        const fData = await atlasService.loadFeature(fRef.index);
+                        const fData = await atlasService.loadFeature(fRef.index, snapshotRuleset);
                         if (fData && !isCancelled) {
                             features.push({
                                 ...fData,

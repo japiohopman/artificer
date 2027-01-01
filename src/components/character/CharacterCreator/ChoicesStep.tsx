@@ -93,7 +93,7 @@ export const ChoicesStep: React.FC<{
                 if (level1?.features) {
                     const featureDetails = await Promise.all(
                         level1.features.map(async (f: any) => {
-                            const details = await atlasService.loadFeature(f.index);
+                            const details = await atlasService.loadFeature(f.index, newChar.ruleset);
                             return details || f;
                         })
                     );
@@ -110,7 +110,7 @@ export const ChoicesStep: React.FC<{
             }
         };
         loadLevelData();
-    }, [newChar.class]);
+    }, [newChar.class, newChar.ruleset]);
 
     useEffect(() => {
         const loadOptionDescriptions = async () => {
@@ -143,7 +143,7 @@ export const ChoicesStep: React.FC<{
                             details[opt.index] = desc;
                         }
                     } else {
-                        const featData = await atlasService.loadFeature(opt.index);
+                        const featData = await atlasService.loadFeature(opt.index, newChar.ruleset);
                         if (featData) {
                             const desc = Array.isArray(featData.desc) ? featData.desc.join('\n') : (featData.desc || "");
                             details[opt.index] = desc;
