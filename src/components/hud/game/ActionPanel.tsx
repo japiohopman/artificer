@@ -125,6 +125,8 @@ export const ActionPanel: React.FC = () => {
         return backpackActions;
       case 'Defend':
         return allActions.filter(action => action.id === 'defend');
+      case 'Features':
+        return allActions.filter(action => action.category === 'Features');
       default:
         return [];
     }
@@ -203,6 +205,14 @@ export const ActionPanel: React.FC = () => {
       setIsTargeting(true);
       setCombatActionCategory(null);
       addLog(`Using ${action.name}. Select a target on the grid.`, 'info');
+    } else if (action.category === 'Features') {
+      if (action.actionType) {
+        consumeAction(activeChar.id, action.actionType);
+      }
+      addLog(`${activeChar.name} uses ${action.name}.`, 'success');
+      setCombatActionCategory(null);
+      setIsTargeting(false);
+      setTargetingAction(null);
     } else if (action.id === 'defend') {
       consumeAction(activeChar.id, 'actions');
       useGameStore.setState(state => ({

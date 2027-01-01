@@ -443,7 +443,7 @@ class AtlasService {
 
     const activeRuleset = ruleset === '2024' ? '2024' : ruleset === '2014' ? '2014' : undefined;
     const versionFolder = activeRuleset === '2024' ? '24' : activeRuleset === '2014' ? '14' : null;
-    const slug = index.toLowerCase().replace(/[\s-]/g, '_');
+    const slug = index.toLowerCase().replace(/[\s-]/g, '_').replace(/_2024$/, '');
 
     if (versionFolder) {
       const versioned = await this.fetchAtlasData(

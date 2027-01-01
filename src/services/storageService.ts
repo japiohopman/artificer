@@ -2793,18 +2793,23 @@ export async function fetchFeatureData(index: string, ruleset?: '2014' | '2024')
   const activeRuleset = getActiveRulesetContext(ruleset);
   const versionFolder = activeRuleset === '2024' ? '24' : '14';
   const cleanIndex = index.toLowerCase().replace(/[\s-]/g, '_');
-  const hyphenIndex = index.toLowerCase().replace(/[\s_]/g, '-');
+  // Level tables often reference second_wind_2024 while the file is json/24/second_wind.json
+  const bareIndex = cleanIndex.replace(/_2024$/, '');
+  const hyphenIndex = bareIndex.replace(/_/g, '-');
 
-  // Prefer versioned paths; keep flat + _2024 suffix as temporary fallbacks
-  // so migration can land without breaking live lookups.
+  // Prefer versioned paths; also try legacy flat + _2024 suffix paths.
   const candidatePaths: string[] = [
-    `/assets/atlas/features/json/${versionFolder}/${cleanIndex}.json`,
+    `/assets/atlas/features/json/${versionFolder}/${bareIndex}.json`,
     `/assets/atlas/features/json/${versionFolder}/${hyphenIndex}.json`,
   ];
+  if (bareIndex !== cleanIndex) {
+    candidatePaths.push(`/assets/atlas/features/json/${versionFolder}/${cleanIndex}.json`);
+  }
 
   if (activeRuleset === '2024') {
     candidatePaths.push(
       `/assets/atlas/features/json/${cleanIndex}_2024.json`,
+      `/assets/atlas/features/json/${bareIndex}_2024.json`,
       `/assets/atlas/features/json/${hyphenIndex}_2024.json`,
     );
   }
