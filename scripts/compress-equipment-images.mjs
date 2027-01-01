@@ -2,12 +2,14 @@
 /**
  * Compress oversized equipment fallback images for inventory performance.
  *
- * Requires: sharp (npm i -D sharp) OR system `cwebp` / `magick`
+ * Preferred: sharp  (npm i -D sharp)
+ * Fallbacks: cwebp, ImageMagick (magick/convert)
  *
  * Usage (from repo root):
- *   node scripts/compress-equipment-images.mjs           # dry-run
- *   node scripts/compress-equipment-images.mjs --apply   # rewrite in place
+ *   node scripts/compress-equipment-images.mjs
+ *   node scripts/compress-equipment-images.mjs --apply
  *   node scripts/compress-equipment-images.mjs --apply --max-kb=80 --max-edge=512
+ *   node scripts/compress-equipment-images.mjs --check-encoders
  */
 import fs from 'fs';
 import path from 'path';
@@ -15,50 +17,110 @@ import { spawnSync } from 'child_process';
 
 const ROOT = path.resolve('public/assets/atlas/equipment/images');
 const APPLY = process.argv.includes('--apply');
+const CHECK = process.argv.includes('--check-encoders');
 const maxKbArg = process.argv.find((a) => a.startsWith('--max-kb='));
 const maxEdgeArg = process.argv.find((a) => a.startsWith('--max-edge='));
 const MAX_KB = maxKbArg ? Number(maxKbArg.split('=')[1]) : 80;
 const MAX_EDGE = maxEdgeArg ? Number(maxEdgeArg.split('=')[1]) : 512;
 const THRESHOLD = MAX_KB * 1024;
 
+const encoderErrors = [];
+
 function hasBin(name) {
-  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [name], { encoding: 'utf8' });
+  const cmd = process.platform === 'win32' ? 'where' : 'which';
+  const r = spawnSync(cmd, [name], { encoding: 'utf8', shell: true });
   return r.status === 0;
 }
 
-async function trySharp(file, outTmp) {
+async function loadSharp() {
   try {
-    const sharp = (await import('sharp')).default;
+    const mod = await import('sharp');
+    return mod.default || mod;
+  } catch (e) {
+    encoderErrors.push(`sharp: ${e && e.message ? e.message : e}`);
+    return null;
+  }
+}
+
+async function trySharp(sharp, file, outTmp) {
+  if (!sharp) return false;
+  try {
     await sharp(file)
+      .rotate()
       .resize({ width: MAX_EDGE, height: MAX_EDGE, fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 75, effort: 4 })
       .toFile(outTmp);
     return true;
-  } catch {
+  } catch (e) {
+    encoderErrors.push(`sharp encode ${path.basename(file)}: ${e && e.message ? e.message : e}`);
     return false;
   }
 }
 
 function tryCwebp(file, outTmp) {
-  if (!hasBin('cwebp')) return false;
+  if (!hasBin('cwebp')) {
+    encoderErrors.push('cwebp: not on PATH');
+    return false;
+  }
   const r = spawnSync('cwebp', ['-q', '75', '-resize', String(MAX_EDGE), '0', file, '-o', outTmp], {
     encoding: 'utf8',
+    shell: true,
   });
-  return r.status === 0;
+  if (r.status !== 0) {
+    encoderErrors.push(`cwebp: ${(r.stderr || r.stdout || 'failed').toString().trim()}`);
+    return false;
+  }
+  return true;
 }
 
 function tryMagick(file, outTmp) {
   const bin = hasBin('magick') ? 'magick' : hasBin('convert') ? 'convert' : null;
-  if (!bin) return false;
+  if (!bin) {
+    encoderErrors.push('ImageMagick: magick/convert not on PATH');
+    return false;
+  }
   const r = spawnSync(bin, [file, '-resize', `${MAX_EDGE}x${MAX_EDGE}>`, '-quality', '75', outTmp], {
     encoding: 'utf8',
+    shell: true,
   });
-  return r.status === 0;
+  if (r.status !== 0) {
+    encoderErrors.push(`ImageMagick: ${(r.stderr || r.stdout || 'failed').toString().trim()}`);
+    return false;
+  }
+  return true;
 }
 
 async function main() {
+  const sharp = await loadSharp();
+
+  if (CHECK) {
+    console.log('sharp:', sharp ? 'OK' : 'MISSING');
+    console.log('cwebp:', hasBin('cwebp') ? 'OK' : 'MISSING');
+    console.log('magick:', hasBin('magick') ? 'OK' : 'MISSING');
+    console.log('convert:', hasBin('convert') ? 'OK' : 'MISSING');
+    if (encoderErrors.length) {
+      console.log('\nDetails:');
+      for (const e of encoderErrors) console.log(' -', e);
+    }
+    if (!sharp && !hasBin('cwebp') && !hasBin('magick') && !hasBin('convert')) {
+      console.log('\nInstall one of:');
+      console.log('  npm i -D sharp');
+      console.log('  winget install Google.WebP  (cwebp)');
+      console.log('  winget install ImageMagick.ImageMagick');
+      process.exit(1);
+    }
+    return;
+  }
+
   if (!fs.existsSync(ROOT)) {
     console.error('Missing', ROOT);
+    process.exit(1);
+  }
+
+  if (!sharp && !hasBin('cwebp') && !hasBin('magick') && !hasBin('convert')) {
+    console.error('No image encoder available.');
+    console.error('Run:  npm i -D sharp');
+    console.error('Then:  node scripts/compress-equipment-images.mjs --check-encoders');
     process.exit(1);
   }
 
@@ -75,6 +137,9 @@ async function main() {
   if (!big.length) return;
 
   let saved = 0;
+  let okCount = 0;
+  let skipCount = 0;
+
   for (const { f, full, size } of big) {
     const mb = (size / 1e6).toFixed(2);
     if (!APPLY) {
@@ -82,31 +147,39 @@ async function main() {
       continue;
     }
     const tmp = full + '.tmp.webp';
-    let ok = await trySharp(full, tmp);
+    let ok = await trySharp(sharp, full, tmp);
     if (!ok) ok = tryCwebp(full, tmp);
     if (!ok) ok = tryMagick(full, tmp);
     if (!ok || !fs.existsSync(tmp)) {
-      console.warn(`  SKIP (no encoder) ${f}`);
+      skipCount++;
       if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
       continue;
     }
     const newSize = fs.statSync(tmp).size;
-    if (newSize >= size) {
+    if (newSize >= size * 0.98) {
       fs.unlinkSync(tmp);
       console.log(`  keep  ${mb} MB  ${f} (re-encode not smaller)`);
       continue;
     }
     fs.renameSync(tmp, full);
-    const savedThis = size - newSize;
-    saved += savedThis;
-    console.log(`  OK    ${mb} MB \u2192 ${(newSize / 1e6).toFixed(2)} MB  ${f}`);
+    saved += size - newSize;
+    okCount++;
+    console.log(`  OK    ${mb} MB -> ${(newSize / 1e6).toFixed(2)} MB  ${f}`);
   }
 
-  if (APPLY) {
-    console.log(`\nSaved ~${(saved / 1e6).toFixed(1)} MB total`);
-  } else {
+  if (!APPLY) {
     console.log('\nRe-run with --apply to rewrite files in place.');
-    console.log('Needs one of: npm i -D sharp  |  cwebp  |  ImageMagick');
+    return;
+  }
+
+  console.log(`\nCompressed ${okCount}, skipped ${skipCount}, saved ~${(saved / 1e6).toFixed(1)} MB`);
+  if (skipCount && encoderErrors.length) {
+    console.log('\nEncoder notes (unique):');
+    for (const e of [...new Set(encoderErrors)].slice(0, 12)) console.log(' -', e);
+    if (!okCount) {
+      console.log('\nFix: npm i -D sharp   then re-run with --apply');
+      process.exit(1);
+    }
   }
 }
 
