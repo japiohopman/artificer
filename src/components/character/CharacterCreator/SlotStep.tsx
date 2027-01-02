@@ -10,6 +10,36 @@ interface SlotStepProps {
   onSelect: (slot: number) => void;
 }
 
+const CharacterSlotPortrait: React.FC<{ character: Character }> = ({ character }) => {
+  const imageSources = Array.from(
+    new Set([character.imageUrl, character.avatarUrl].filter((source): source is string => Boolean(source)))
+  );
+  const [sourceIndex, setSourceIndex] = React.useState(0);
+
+  React.useEffect(() => {
+    setSourceIndex(0);
+  }, [character.id, character.imageUrl, character.avatarUrl]);
+
+  const source = imageSources[sourceIndex];
+  if (!source) {
+    return (
+      <div className="w-full h-full bg-dragon-red/10 flex items-center justify-center">
+        <GameIcon name="user" size={32} color="currentColor" className="text-dragon-red/40" />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      key={source}
+      src={source}
+      alt={character.name}
+      className="w-full h-full object-cover"
+      onError={() => setSourceIndex(current => current + 1)}
+    />
+  );
+};
+
 export const SlotStep: React.FC<SlotStepProps> = ({ selectedSlot, onSelect }) => {
   const { mainCharacterSlots } = useCharacterStore();
   
@@ -62,13 +92,7 @@ export const SlotStep: React.FC<SlotStepProps> = ({ selectedSlot, onSelect }) =>
                 {character ? (
                   <>
                     <div className="w-24 h-24 rounded-sm border-2 border-dragon-gold/30 overflow-hidden shadow-inner relative">
-                       {character.imageUrl ? (
-                         <img src={character.imageUrl} alt={character.name} className="w-full h-full object-cover" />
-                       ) : (
-                          <div className="w-full h-full bg-dragon-red/10 flex items-center justify-center">
-                             <GameIcon name="user" size={32} color="currentColor" className="text-dragon-red/40" />
-                          </div>
-                       )}
+                       <CharacterSlotPortrait character={character} />
                        <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
                      </div>
                     

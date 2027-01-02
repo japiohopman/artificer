@@ -54,10 +54,7 @@ const bottoms = [
       </div>`,
 ];
 
-const replacement = `        {/* In-flow spacer so slot cards are not hidden under the fixed bar */}
-        <div className="shrink-0 h-24" aria-hidden="true" />
-
-        {/* FOOTER: Version Info (above fixed bar) */}
+const replacement = `        {/* FOOTER: Version Info (above fixed bar) */}
         <div className="shrink-0 mb-1 text-[8px] font-black text-stone-600 uppercase tracking-[1em] text-center">
           Version 3.0.0 // Prime Protocol
         </div>
@@ -118,12 +115,20 @@ for (const [from, to] of cardPatterns) {
 }
 
 src = src.replace(
+  'className="text-center mt-2 mb-1"',
+  'className="text-center mt-1 mb-1 shrink-0 [@media(max-height:420px)]:hidden"'
+);
+src = src.replace(
+  'className="text-center h-14 flex flex-col justify-center my-1"',
+  'className="text-center h-12 shrink-0 flex flex-col justify-center my-1 [@media(max-height:420px)]:hidden"'
+);
+src = src.replace(
   'className="relative z-10 flex flex-col items-center max-w-6xl w-full h-full max-h-full px-4 sm:px-8 py-3 select-none"',
-  'className="relative z-10 flex flex-col items-center max-w-6xl w-full h-full max-h-full px-4 sm:px-8 pt-3 pb-28 select-none"'
+  'className="relative z-10 flex flex-col items-center max-w-6xl w-full h-full max-h-full min-h-0 px-4 sm:px-8 pt-3 pb-28 select-none"'
 );
 src = src.replace(
   'className="relative z-10 flex flex-col items-center max-w-6xl w-full px-8 py-4 h-full justify-between select-none overflow-y-auto scrollbar-none"',
-  'className="relative z-10 flex flex-col items-center max-w-6xl w-full h-full max-h-full px-4 sm:px-8 pt-3 pb-28 select-none"'
+  'className="relative z-10 flex flex-col items-center max-w-6xl w-full h-full max-h-full min-h-0 px-4 sm:px-8 pt-3 pb-28 select-none overflow-y-auto scrollbar-none"'
 );
 
 fs.writeFileSync(file, src);

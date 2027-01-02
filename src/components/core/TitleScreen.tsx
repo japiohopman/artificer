@@ -170,14 +170,14 @@ export const TitleScreen: React.FC = () => {
       </div>
 
       {/* Main cinematic wrapper — header + scrollable slots + sticky create CTA */}
-      <div className="relative z-10 flex flex-col items-center max-w-6xl w-full h-full max-h-full px-4 sm:px-8 pt-3 pb-28 select-none">
+      <div className="relative z-10 flex flex-col items-center max-w-6xl w-full h-full max-h-full min-h-0 px-4 sm:px-8 pt-3 pb-28 select-none">
         
         {/* TOP: Header Title Section */}
         <motion.div
           initial={{ y: -30, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ duration: 1.2, ease: "easeOut" }}
-          className="text-center mt-1 mb-1 shrink-0"
+          className="text-center mt-1 mb-1 shrink-0 [@media(max-height:420px)]:hidden"
         >
           <div className="flex items-center justify-center gap-3 mb-1">
             <div className="h-[2px] w-12 bg-gradient-to-r from-transparent via-amber-500/40 to-transparent" />
@@ -198,7 +198,7 @@ export const TitleScreen: React.FC = () => {
         </motion.div>
 
         {/* MIDDLE-TOP: Selected Hero Header above cards */}
-        <div className="text-center h-12 shrink-0 flex flex-col justify-center my-1">
+        <div className="text-center h-12 shrink-0 flex flex-col justify-center my-1 [@media(max-height:420px)]:hidden">
           {selectedChar ? (
             <AnimatePresence mode="wait">
               <motion.div
@@ -230,8 +230,8 @@ export const TitleScreen: React.FC = () => {
         </div>
 
         {/* MIDDLE: slots scroll if needed; cards scale to viewport so CTA stays on-screen */}
-        <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center overflow-y-auto custom-scrollbar py-2">
-        <div className="flex flex-col md:flex-row items-center justify-center gap-4 md:gap-6 w-full max-w-5xl">
+        <div className="flex-1 min-h-0 w-full flex flex-col items-center overflow-y-auto custom-scrollbar py-2">
+        <div className="my-auto flex flex-col md:flex-row items-center justify-center gap-4 md:gap-6 w-full max-w-5xl">
           {[0, 1, 2].map((index) => {
             const char = mainCharacterSlots[index];
             const isSelected = selectedSlotIndex === index;
@@ -320,9 +320,6 @@ export const TitleScreen: React.FC = () => {
         </div>
 
         </div>
-
-        {/* In-flow spacer so slot cards are not hidden under the fixed bar */}
-        <div className="shrink-0 h-24" aria-hidden="true" />
 
         {/* FOOTER: Version Info (above fixed bar) */}
         <div className="shrink-0 mb-1 text-[8px] font-black text-stone-600 uppercase tracking-[1em] text-center">

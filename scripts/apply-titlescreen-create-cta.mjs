@@ -17,15 +17,15 @@ const replacements = [
   ],
   [
     'className="text-center mt-2 mb-1"',
-    'className="text-center mt-1 mb-1 shrink-0"',
+    'className="text-center mt-1 mb-1 shrink-0 [@media(max-height:420px)]:hidden"',
   ],
   [
     'className="text-center h-14 flex flex-col justify-center my-1"',
-    'className="text-center h-12 shrink-0 flex flex-col justify-center my-1"',
+    'className="text-center h-12 shrink-0 flex flex-col justify-center my-1 [@media(max-height:420px)]:hidden"',
   ],
   [
     '        {/* MIDDLE: 3 Vertical Character Cards (9:16 Aspect Ratio) Side-by-Side */}\n        <div className="flex flex-col md:flex-row items-center justify-center gap-6 w-full max-w-5xl my-2">',
-    '        {/* MIDDLE: slots scroll if needed; cards scale to viewport so CTA stays on-screen */}\n        <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center overflow-y-auto custom-scrollbar py-2">\n        <div className="flex flex-col md:flex-row items-center justify-center gap-4 md:gap-6 w-full max-w-5xl">',
+    '        {/* MIDDLE: slots scroll if needed; cards scale to viewport so CTA stays on-screen */}\n        <div className="flex-1 min-h-0 w-full flex flex-col items-center overflow-y-auto custom-scrollbar py-2">\n        <div className="my-auto flex flex-col md:flex-row items-center justify-center gap-4 md:gap-6 w-full max-w-5xl">',
   ],
   [
     '"relative flex flex-col rounded-lg border-2 overflow-hidden cursor-pointer transition-all duration-300 w-64 md:w-72 aspect-[9/16] shadow-xl group"',
@@ -41,12 +41,16 @@ const replacements = [
   ],
 ];
 
-for (const [from, to] of replacements) {
-  if (!src.includes(from)) {
-    console.warn('MISS pattern:\n', from.slice(0, 80));
-    process.exitCode = 1;
-    continue;
+const missingPatterns = replacements.filter(([from]) => !src.includes(from));
+if (missingPatterns.length > 0) {
+  console.error(`ABORT: ${missingPatterns.length} required TitleScreen source pattern(s) were not found. No file was written.`);
+  for (const [from] of missingPatterns) {
+    console.error('MISS pattern:', from.slice(0, 80).replace(/\n/g, ' '));
   }
+  process.exit(1);
+}
+
+for (const [from, to] of replacements) {
   src = src.split(from).join(to);
   console.log('OK', from.slice(0, 50).replace(/\n/g, ' '));
 }
