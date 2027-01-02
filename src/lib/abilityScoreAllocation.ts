@@ -8,6 +8,43 @@ export type AbilityScoreKey = typeof ABILITY_SCORE_KEYS[number];
 export type AbilityScoreMethod = 'standard' | 'pointbuy' | 'rolled';
 export type AbilityScores = Record<AbilityScoreKey, number>;
 
+/** Base scores plus permanent species/background increases, excluding equipment modifiers. */
+export function resolvePermanentAbilityScores(
+  baseScores?: Partial<AbilityScores> | null,
+  permanentBonuses?: Partial<AbilityScores> | null
+): AbilityScores {
+  const result = {} as AbilityScores;
+  for (const key of ABILITY_SCORE_KEYS) {
+    const base = baseScores?.[key];
+    const bonus = permanentBonuses?.[key];
+    result[key] =
+      (typeof base === 'number' && Number.isFinite(base) ? base : 10) +
+      (typeof bonus === 'number' && Number.isFinite(bonus) ? bonus : 0);
+  }
+  return result;
+}
+
+/** Checks the permanent score ceiling; temporary equipment bonuses are intentionally excluded. */
+export function canApplyAbilityScoreIncrease(
+  permanentScore: number,
+  increase: number,
+  maximum = 20
+): boolean {
+  return Number.isFinite(permanentScore) &&
+    Number.isFinite(increase) &&
+    increase >= 0 &&
+    permanentScore + increase <= maximum;
+}
+
+/** True only when all six stored base scores are present and finite. */
+export function hasCompleteAbilityScores(
+  scores?: Partial<AbilityScores> | null
+): scores is AbilityScores {
+  return ABILITY_SCORE_KEYS.every(key =>
+    typeof scores?.[key] === 'number' && Number.isFinite(scores[key])
+  );
+}
+
 export const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8] as const;
 export const POINT_BUY_COSTS: Record<number, number> = {
   8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9

@@ -1,5 +1,6 @@
 import { useCharacterStore } from '../../store/useCharacterStore';
 import { useGameStore } from '../../store/useGameStore';
+import { getEffectiveStats } from '../../lib/statCalculations';
 
 export interface CombatSpellAction {
   id: string;
@@ -103,7 +104,7 @@ export function getActorSpellcastingStats(actor: any): {
     return null;
   }
 
-  const statScore = actor.stats?.[ability] ?? 10;
+  const statScore = getEffectiveStats(actor as any)[ability];
   const modifier = Math.floor((statScore - 10) / 2);
 
   const actorLevel = actor.level || 1;

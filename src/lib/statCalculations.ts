@@ -1,4 +1,5 @@
 import { Character } from "../store/useCharacterStore";
+import { resolvePermanentAbilityScores } from "./abilityScoreAllocation";
 import { getModifier } from "./npcGeneratorUtils";
 import { resolveItemMetadata, isProficientWithEquipment } from "./equipmentCompatibility";
 
@@ -197,7 +198,7 @@ export function getEffectiveStats(character: Character | undefined): Character['
   const baseStats = character?.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
   if (!character) return baseStats;
 
-  const effectiveStats = { ...baseStats };
+  const effectiveStats = resolvePermanentAbilityScores(baseStats, character.abilityScoreBonuses);
   const bonuses = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
   const sets = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
 
@@ -283,9 +284,8 @@ export function getEffectiveStats(character: Character | undefined): Character['
 
   const statsKeys: (keyof Character['stats'])[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   statsKeys.forEach(s => {
-    // Apply persisted species/background increases once, before equipment and passive bonuses.
-    const abilityScoreBonus = safeNum(character.abilityScoreBonuses?.[s]);
-    effectiveStats[s] = safeNum(effectiveStats[s]) + abilityScoreBonus + bonuses[s];
+    // Equipment, traits and feature modifiers layer on top of permanent scores.
+    effectiveStats[s] = safeNum(effectiveStats[s]) + bonuses[s];
     
     // Apply set value if it's higher than the current value
     if (sets[s] > effectiveStats[s]) {
@@ -576,6 +576,10 @@ export function calculateMaxSpellSlots(character: Character): Record<string, num
             slots[(i + 1).toString()] = count;
         });
     } else if (['paladin', 'ranger'].includes(charClass)) {
+        // Under 2014 rules, Paladins and Rangers do not gain Spellcasting until level 2.
+        if (character.ruleset !== '2024' && level < 2) {
+            return {};
+        }
         const halfLevel = Math.ceil(level / 2);
         const halfSlots = FULL_CASTER_PROGRESSION[halfLevel] || [0];
         halfSlots.forEach((count, i) => {
