@@ -53,46 +53,46 @@ export const CharacterPanelStats: React.FC<CharacterPanelStatsProps> = ({
     return (
       <div className={cn("space-y-2", className)}>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          <div className="flex items-center gap-2 bg-stone-900/40 p-2 rounded border border-white/5">
+          <div className="flex items-center gap-2 bg-white/50 p-2 rounded-sm border border-[#a87535]/30">
             <GameIcon name="shield" size={14} color="#D4AF37" />
             <div className="flex flex-col">
-              <span className="text-[7px] text-stone-400 font-black uppercase leading-none mb-0.5">AC</span>
-              <span className="text-[12px] font-header font-black text-white leading-none">{acText}</span>
+              <span className="text-[7px] text-[#765b42] font-black uppercase leading-none mb-0.5">AC</span>
+              <span className="text-[12px] font-header font-black text-[#3d2516] leading-none">{acText}</span>
             </div>
           </div>
-          <div className="flex items-center gap-2 bg-stone-900/40 p-2 rounded border border-white/5">
+          <div className="flex items-center gap-2 bg-white/50 p-2 rounded-sm border border-[#a87535]/30">
             <GameIcon name="weapon" size={14} color="#ec597a" />
             <div className="flex flex-col">
-              <span className="text-[7px] text-stone-400 font-black uppercase leading-none mb-0.5">ATK</span>
-              <span className="text-[12px] font-header font-black text-white leading-none">{attackBonusText}</span>
+              <span className="text-[7px] text-[#765b42] font-black uppercase leading-none mb-0.5">ATK</span>
+              <span className="text-[12px] font-header font-black text-[#3d2516] leading-none">{attackBonusText}</span>
             </div>
           </div>
-          <div className="flex items-center gap-2 bg-stone-900/40 p-2 rounded border border-white/5">
+          <div className="flex items-center gap-2 bg-white/50 p-2 rounded-sm border border-[#a87535]/30">
             <GameIcon name="lightning" size={14} color="#ec597a" />
             <div className="flex flex-col">
-              <span className="text-[7px] text-stone-400 font-black uppercase leading-none mb-0.5">INIT</span>
-              <span className="text-[12px] font-header font-black text-white leading-none">{initiativeText}</span>
+              <span className="text-[7px] text-[#765b42] font-black uppercase leading-none mb-0.5">INIT</span>
+              <span className="text-[12px] font-header font-black text-[#3d2516] leading-none">{initiativeText}</span>
             </div>
           </div>
-          <div className="flex items-center gap-2 bg-stone-900/40 p-2 rounded border border-white/5">
+          <div className="flex items-center gap-2 bg-white/50 p-2 rounded-sm border border-[#a87535]/30">
             <GameIcon name="wind" size={14} color="#ec597a" />
             <div className="flex flex-col">
-              <span className="text-[7px] text-stone-400 font-black uppercase leading-none mb-0.5">SPD</span>
-              <span className="text-[12px] font-header font-black text-white leading-none">{speedText}</span>
+              <span className="text-[7px] text-[#765b42] font-black uppercase leading-none mb-0.5">SPD</span>
+              <span className="text-[12px] font-header font-black text-[#3d2516] leading-none">{speedText}</span>
             </div>
           </div>
-          <div className="flex items-center gap-2 bg-stone-900/40 p-2 rounded border border-white/5">
+          <div className="flex items-center gap-2 bg-white/50 p-2 rounded-sm border border-[#a87535]/30">
             <GameIcon name="magic_effect" size={14} color="#D4AF37" />
             <div className="flex flex-col">
-              <span className="text-[7px] text-stone-400 font-black uppercase leading-none mb-0.5">PROF</span>
-              <span className="text-[12px] font-header font-black text-white leading-none">{proficiencyText}</span>
+              <span className="text-[7px] text-[#765b42] font-black uppercase leading-none mb-0.5">PROF</span>
+              <span className="text-[12px] font-header font-black text-[#3d2516] leading-none">{proficiencyText}</span>
             </div>
           </div>
-          <div className="flex items-center gap-2 bg-stone-900/40 p-2 rounded border border-white/5">
+          <div className="flex items-center gap-2 bg-white/50 p-2 rounded-sm border border-[#a87535]/30">
             <GameIcon name="eye" size={14} color="#D4AF37" />
             <div className="flex flex-col">
-              <span className="text-[7px] text-stone-400 font-black uppercase leading-none mb-0.5">PERC</span>
-              <span className="text-[12px] font-header font-black text-white leading-none">{perceptionText}</span>
+              <span className="text-[7px] text-[#765b42] font-black uppercase leading-none mb-0.5">PERC</span>
+              <span className="text-[12px] font-header font-black text-[#3d2516] leading-none">{perceptionText}</span>
             </div>
           </div>
         </div>
