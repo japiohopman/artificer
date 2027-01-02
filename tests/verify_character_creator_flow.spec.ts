@@ -323,7 +323,7 @@ test('verify complete guided character creator flow for 2024 ruleset', async ({ 
     console.log('14. Verifying Review Step (Final Manifest)...');
     await expect(page.locator('h2:has-text("Final Manifest")')).toBeVisible();
     await expect(page.getByText('Freya').first()).toBeVisible();
-    await expect(page.getByText('Level 0 paladin')).toBeVisible();
+    await expect(page.getByText('Level 1 paladin')).toBeVisible();
     await expect(page.locator('#review-ruleset-badge')).toContainText('Ruleset: D&D 5.5e (2024)');
 
     // 15. Commit Final Manifest

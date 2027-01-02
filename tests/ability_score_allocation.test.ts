@@ -1,9 +1,13 @@
 import {
   calculateAbilityScoreBonuses,
   calculatePointBuySpentPoints,
+  canApplyAbilityScoreIncrease,
+  hasCompleteAbilityScores,
+  resolvePermanentAbilityScores,
   validateAbilityScoreAllocation
 } from '../src/lib/abilityScoreAllocation';
-import { getEffectiveStats } from '../src/lib/statCalculations';
+import { calculateMaxSpellSlots, getEffectiveStats } from '../src/lib/statCalculations';
+import { getActorSpellcastingStats } from '../src/domain/spells/spellResolver';
 import { migrateCharacterV1ToV2 } from '../src/lib/migrationUtils';
 import fs from 'fs';
 import path from 'path';
@@ -55,6 +59,44 @@ const bonuses2024 = calculateAbilityScoreBonuses({
 });
 if (bonuses2024.con !== 2 || bonuses2024.wis !== 1) {
   throw new Error('2024 background bonuses should be derived from the validated choice.');
+}
+
+const permanentScores = resolvePermanentAbilityScores(
+  { str: 15, dex: 18, con: 13, int: 12, wis: 10, cha: 8 },
+  { dex: 2, con: 2 }
+);
+if (permanentScores.dex !== 20 || permanentScores.con !== 15) {
+  throw new Error('Permanent ability-score resolution must include species/background bonuses once.');
+}
+if (canApplyAbilityScoreIncrease(permanentScores.dex, 1) ||
+    !canApplyAbilityScoreIncrease(18, 2)) {
+  throw new Error('ASI ceiling must use permanent bonuses but ignore temporary equipment bonuses.');
+}
+if (!hasCompleteAbilityScores(standardStats) || hasCompleteAbilityScores({ str: 10, dex: 10 })) {
+  throw new Error('Ability-score completeness guard should accept all six scores only.');
+}
+
+const wizardSpellStats = getActorSpellcastingStats({
+  class: 'Wizard',
+  level: 1,
+  spellcastingAbility: 'int',
+  stats: { str: 8, dex: 12, con: 12, int: 14, wis: 10, cha: 10 },
+  abilityScoreBonuses: { int: 2 }
+});
+if (!wizardSpellStats || wizardSpellStats.modifier !== 3 ||
+    wizardSpellStats.attackBonus !== 5 || wizardSpellStats.saveDC !== 13) {
+  throw new Error('Spell execution stats must include permanent Intelligence bonuses.');
+}
+
+const paladin2014Level1Slots = calculateMaxSpellSlots({ class: 'paladin', level: 1, ruleset: '2014' } as any);
+const ranger2014Level1Slots = calculateMaxSpellSlots({ class: 'ranger', level: 1, ruleset: '2014' } as any);
+const paladin2014Level2Slots = calculateMaxSpellSlots({ class: 'paladin', level: 2, ruleset: '2014' } as any);
+const ranger2024Level1Slots = calculateMaxSpellSlots({ class: 'ranger', level: 1, ruleset: '2024' } as any);
+if (Object.keys(paladin2014Level1Slots).length || Object.keys(ranger2014Level1Slots).length) {
+  throw new Error('2014 Paladins and Rangers must not receive spell slots at level 1.');
+}
+if (paladin2014Level2Slots['1'] !== 2 || ranger2024Level1Slots['1'] !== 2) {
+  throw new Error('2014 half-casters should gain slots at level 2 and 2024 half-casters at level 1.');
 }
 
 const effective = getEffectiveStats({

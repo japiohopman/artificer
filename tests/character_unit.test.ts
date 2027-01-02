@@ -524,7 +524,8 @@ if (
   Object.keys(resetChar.items || {}).length !== 0 ||
   Object.keys(resetChar.containers || {}).length !== 0 ||
   resetChar.equipment?.slots?.length !== 0 ||
-  Object.keys(resetChar.choices || {}).length !== 0
+  resetChar.choices?.ability_score_method?.[0] !== 'standard' ||
+  Object.keys(resetChar.choices || {}).length !== 1
 ) {
   throw new Error(`Ruleset state reset failed to purge all rules-sensitive selections: ${JSON.stringify(resetChar)}`);
 }
@@ -536,7 +537,17 @@ if (!missingFields.includes('slot') || !missingFields.includes('identity') || !m
   throw new Error(`evaluateMissingRequiredSteps failed to identify all missing required steps: ${missingFields.join(', ')}`);
 }
 
-const completeChar: any = { name: 'Arthur', gender: 'Male', race: 'human', class: 'fighter', background: 'soldier', alignment: 'Lawful Good', backstory: 'A brave soldier from the borderlands.' };
+const completeChar: any = {
+  name: 'Arthur',
+  gender: 'Male',
+  race: 'human',
+  class: 'fighter',
+  background: 'soldier',
+  alignment: 'Lawful Good',
+  backstory: 'A brave soldier from the borderlands.',
+  stats: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
+  choices: { ability_score_method: ['standard'] }
+};
 const missingComplete = evaluateMissingRequiredSteps(completeChar, 1);
 if (missingComplete.length !== 0) {
   throw new Error(`evaluateMissingRequiredSteps flagged steps for complete character: ${JSON.stringify(missingComplete)}`);
