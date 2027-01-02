@@ -41,17 +41,24 @@ export function getFeatureDescription(feature: any): string {
   return '';
 }
 
+export type FeatureActionEconomy =
+  | 'actions'
+  | 'bonusActions'
+  | 'reactions'
+  | 'movement'
+  | 'objectInteractions';
+
 /**
  * Infer combat action economy from feature text / tags when explicit fields are missing.
- * Prefer activation wording ("as a bonus action") over incidental mentions.
+ * Prefer activation wording. Returns null for passive / rider features with no activation cost.
  */
-export function inferFeatureActionType(
-  feature: any
-): 'actions' | 'bonusActions' | 'reactions' | 'movement' | 'objectInteractions' {
+export function inferFeatureActionType(feature: any): FeatureActionEconomy | null {
   const explicit = feature?.action_type || feature?.feature_specific?.action_type;
   if (explicit === 'bonus' || explicit === 'bonusActions' || explicit === 'bonus_action') return 'bonusActions';
   if (explicit === 'reaction' || explicit === 'reactions') return 'reactions';
   if (explicit === 'movement') return 'movement';
+  if (explicit === 'action' || explicit === 'actions') return 'actions';
+  if (explicit === 'none' || explicit === 'passive') return null;
 
   const blob = `${feature?.name || ''} ${getFeatureDescription(feature)}`.toLowerCase();
   // Activation phrases only — avoid false positives like "cannot take a bonus action"
@@ -61,5 +68,9 @@ export function inferFeatureActionType(
   if (/\bas a reaction\b|\byou can use your reaction\b|\buse your reaction\b/.test(blob)) {
     return 'reactions';
   }
-  return 'actions';
+  if (/\bas an action\b|\byou can take an action\b|\bas your action\b/.test(blob)) {
+    return 'actions';
+  }
+  // No activation language → passive / rider (e.g. Sneak Attack) — do not charge an action
+  return null;
 }

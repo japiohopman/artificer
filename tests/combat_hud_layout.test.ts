@@ -63,7 +63,7 @@ describe('Combat HUD layout contract (#420)', () => {
     expect(source).toContain('360 / options.length');
     expect(source).toContain('activeTurnActor.id');
     expect(source).toContain('setCombatActionCategory');
-    expect(source).toContain('activeTurnActor.isAlly ? [RADIAL_ACTIONS[5]] : []');
+    expect(source).toContain('activeTurnActor.isAlly ? [RADIAL_ACTIONS[6]] : []');
     expect(source).toContain('getBackpackItems(activeChar).length > 0');
   });
 

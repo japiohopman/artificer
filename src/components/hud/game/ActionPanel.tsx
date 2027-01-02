@@ -125,6 +125,8 @@ export const ActionPanel: React.FC = () => {
         return backpackActions;
       case 'Defend':
         return allActions.filter(action => action.id === 'defend');
+      case 'Features':
+        return allActions.filter(action => action.category === 'Features');
       default:
         return [];
     }
@@ -203,6 +205,27 @@ export const ActionPanel: React.FC = () => {
       setIsTargeting(true);
       setCombatActionCategory(null);
       addLog(`Using ${action.name}. Select a target on the grid.`, 'info');
+    } else if (action.category === 'Features') {
+      // Only charge economy when activation was inferred; passive/riders (null actionType) are free.
+      const spendable =
+        action.actionType === 'actions' ||
+        action.actionType === 'bonusActions' ||
+        action.actionType === 'reactions' ||
+        action.actionType === 'objectInteractions'
+          ? action.actionType
+          : null;
+      if (spendable) {
+        consumeAction(activeChar.id, spendable);
+      }
+      addLog(
+        spendable
+          ? `${activeChar.name} uses ${action.name}.`
+          : `${activeChar.name} notes ${action.name} (passive / rider).`,
+        'success'
+      );
+      setCombatActionCategory(null);
+      setIsTargeting(false);
+      setTargetingAction(null);
     } else if (action.id === 'defend') {
       consumeAction(activeChar.id, 'actions');
       useGameStore.setState(state => ({

@@ -33,7 +33,7 @@ describe("featureUtils", () => {
     expect(characterHasFeature(features, "cunning-action")).toBe(false);
   });
 
-  test("inferFeatureActionType uses activation wording only", () => {
+  test("inferFeatureActionType uses activation wording; passive returns null", () => {
     expect(
       inferFeatureActionType({ name: "Cunning Action", desc: "You can take a bonus action to Dash." })
     ).toBe("bonusActions");
@@ -45,6 +45,12 @@ describe("featureUtils", () => {
         name: "Devious Strikes",
         desc: "A Dazed target cannot take a bonus action.",
       })
-    ).toBe("actions");
+    ).toBe(null);
+    expect(
+      inferFeatureActionType({
+        name: "Sneak Attack",
+        desc: "Once per turn, you can deal extra damage when you hit.",
+      })
+    ).toBe(null);
   });
 });

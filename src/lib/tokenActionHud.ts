@@ -13,7 +13,7 @@ export interface ActionHudAction {
   targetType?: 'single' | 'sphere';
   radius?: number;
   category: string;
-  actionType?: 'actions' | 'bonusActions' | 'reactions' | 'movement' | 'objectInteractions';
+  actionType?: 'actions' | 'bonusActions' | 'reactions' | 'movement' | 'objectInteractions' | null;
   data?: any;
 }
 
