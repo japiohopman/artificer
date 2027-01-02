@@ -203,7 +203,7 @@ export const TitleScreen: React.FC = () => {
             />
             <span className="text-red-600">Dragons</span>
           </h1>
-          <p className="text-[#8b3a2f]/75 font-header uppercase tracking-[0.45em] text-[8px] drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]">
+          <p className="text-amber-500/70 font-header uppercase tracking-[0.45em] text-[8px] drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]">
             The Arcane Forge & Database
           </p>
         </motion.div>
@@ -220,7 +220,7 @@ export const TitleScreen: React.FC = () => {
                 transition={{ duration: 0.2 }}
                 className="flex flex-col items-center"
               >
-                <span className="text-[10px] font-black uppercase tracking-[0.25em] text-[#7b614b]">
+                <span className="text-[10px] font-black uppercase tracking-[0.25em] text-stone-500">
                   Selected Hero
                 </span>
                 <h2 className="text-2xl md:text-3xl font-header font-black text-amber-500 uppercase tracking-widest mt-1 drop-shadow-[0_0_20px_rgba(245,158,11,0.45)]">
@@ -282,7 +282,7 @@ export const TitleScreen: React.FC = () => {
                       <h4 className="text-sm font-header font-black text-amber-500 uppercase tracking-wider truncate leading-none mb-1">
                         {char.name}
                       </h4>
-                      <p className="text-[8.5px] text-[#765b42] font-extrabold uppercase tracking-widest truncate leading-none">
+                      <p className="text-[8.5px] text-stone-400 font-extrabold uppercase tracking-widest truncate leading-none">
                         {formatText(char.subrace || char.race)} • {formatText(char.subclass || char.class)}
                       </p>
                     </div>
@@ -312,7 +312,7 @@ export const TitleScreen: React.FC = () => {
                       <GameIcon name="plus" size={16} color="currentColor" />
                     </div>
                     <span className="text-[8px] font-black text-stone-600 uppercase tracking-widest block mb-1">SLOT 0{index + 1}</span>
-                    <h3 className="font-header text-sm font-black text-stone-500 group-hover:text-[#8b3a2f]/85 uppercase tracking-wider transition-colors duration-300">
+                    <h3 className="font-header text-sm font-black text-stone-500 group-hover:text-amber-500/80 uppercase tracking-wider transition-colors duration-300">
                       EMPTY SLOT
                     </h3>
                     <p className="text-[8px] text-stone-600 uppercase tracking-tight mt-1 max-w-[180px] leading-normal group-hover:text-stone-400 transition-colors duration-300">
@@ -429,7 +429,7 @@ export const TitleScreen: React.FC = () => {
                   </div>
                   {/* Ability Scores Panel (Moved from cards to preview overlay) */}
                   <div className="bg-white/35 border border-[#a87535]/35 rounded-sm p-3 shadow-inner">
-                    <span className="text-[9px] font-black text-amber-500/80 uppercase tracking-widest block mb-2.5">
+                    <span className="text-[9px] font-black text-[#8b3a2f]/85 uppercase tracking-widest block mb-2.5">
                       Ability Scores
                     </span>
                     <div className="grid grid-cols-6 gap-2 text-center">
@@ -439,24 +439,24 @@ export const TitleScreen: React.FC = () => {
                         const modSign = mod >= 0 ? `+${mod}` : `${mod}`;
                         return (
                           <div key={stat} className="bg-white/45 border border-[#a87535]/30 rounded-sm p-1.5 flex flex-col items-center">
-                            <span className="text-[7.5px] font-black text-amber-500/70 uppercase leading-none">{stat}</span>
+                            <span className="text-[7.5px] font-black text-[#8b3a2f]/75 uppercase leading-none">{stat}</span>
                             <span className="text-sm font-bold text-[#3d2516] mt-1 leading-none">{score}</span>
-                            <span className="text-[8.5px] text-stone-500 font-bold mt-1 leading-none">({modSign})</span>
+                            <span className="text-[8.5px] text-[#7b614b] font-bold mt-1 leading-none">({modSign})</span>
                           </div>
                         );
                       }) : (
-                        <p className="col-span-6 text-center text-xs text-stone-400">Ability scores are incomplete in this save.</p>
+                        <p className="col-span-6 text-center text-xs text-[#765b42]">Ability scores are incomplete in this save.</p>
                       )}
                     </div>
                   </div>
 
                   {/* Lore Note: Last Journal Entry (Netherlands: Last Journal Entry) */}
                   <div className="bg-white/30 border border-[#a87535]/30 rounded-sm p-3 space-y-1">
-                    <div className="flex items-center gap-1.5 text-stone-400">
+                    <div className="flex items-center gap-1.5 text-[#765b42]">
                       <GameIcon name="magic_effect" size={10} color="#92400E" />
                       <span className="text-[9px] font-black uppercase tracking-widest">Last Journal Entry</span>
                     </div>
-                    <p className="text-xs font-serif italic text-stone-400 leading-relaxed pl-1">
+                    <p className="text-xs font-serif italic text-[#765b42] leading-relaxed pl-1">
                       "The path grows narrower as we descend into the Whispering Caverns. The air smells of ozone and rusted iron... We must press on to find the ancient Forge."
                     </p>
                   </div>
@@ -465,7 +465,7 @@ export const TitleScreen: React.FC = () => {
                 {/* Right Column: Vitals, Experience & CTA Buttons */}
                 <div className="flex flex-col justify-between space-y-6">
                   <div className="space-y-4">
-                    <span className="text-[9px] font-black text-amber-500/70 uppercase tracking-[0.3em] block">
+                    <span className="text-[9px] font-black text-[#8b3a2f]/75 uppercase tracking-[0.3em] block">
                       Vitals & Combat Readiness
                     </span>
                     
@@ -477,8 +477,8 @@ export const TitleScreen: React.FC = () => {
                         <GameIcon name="money" size={11} color="currentColor" />
                       </div>
                       <div className="flex flex-col">
-                        <span className="text-[8px] font-black text-stone-500 uppercase tracking-wider">Wealth</span>
-                        <span className="text-xs font-bold text-stone-200">
+                        <span className="text-[8px] font-black text-[#7b614b] uppercase tracking-wider">Wealth</span>
+                        <span className="text-xs font-bold text-[#3d2516]">
                           {selectedChar.money?.gp || 0} GP
                         </span>
                       </div>
@@ -486,7 +486,7 @@ export const TitleScreen: React.FC = () => {
 
                     {/* XP Progress */}
                     <div className="bg-white/30 border border-[#a87535]/30 rounded-sm p-3 space-y-1.5">
-                      <div className="flex justify-between text-[8px] font-black text-stone-400 uppercase tracking-wider">
+                      <div className="flex justify-between text-[8px] font-black text-[#765b42] uppercase tracking-wider">
                         <span>Experience Points</span>
                         <span>{selectedChar.xp || 0} XP</span>
                       </div>
