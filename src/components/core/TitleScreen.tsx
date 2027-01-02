@@ -169,15 +169,15 @@ export const TitleScreen: React.FC = () => {
         ))}
       </div>
 
-      {/* Main cinematic wrapper */}
-      <div className="relative z-10 flex flex-col items-center max-w-6xl w-full px-8 py-4 h-full justify-between select-none overflow-y-auto scrollbar-none">
+      {/* Main cinematic wrapper — header + scrollable slots + sticky create CTA */}
+      <div className="relative z-10 flex flex-col items-center max-w-6xl w-full h-full max-h-full px-4 sm:px-8 py-3 select-none">
         
         {/* TOP: Header Title Section */}
         <motion.div
           initial={{ y: -30, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ duration: 1.2, ease: "easeOut" }}
-          className="text-center mt-2 mb-1"
+          className="text-center mt-1 mb-1 shrink-0"
         >
           <div className="flex items-center justify-center gap-3 mb-1">
             <div className="h-[2px] w-12 bg-gradient-to-r from-transparent via-amber-500/40 to-transparent" />
@@ -198,7 +198,7 @@ export const TitleScreen: React.FC = () => {
         </motion.div>
 
         {/* MIDDLE-TOP: Selected Hero Header above cards */}
-        <div className="text-center h-14 flex flex-col justify-center my-1">
+        <div className="text-center h-12 shrink-0 flex flex-col justify-center my-1">
           {selectedChar ? (
             <AnimatePresence mode="wait">
               <motion.div
@@ -229,8 +229,9 @@ export const TitleScreen: React.FC = () => {
           )}
         </div>
 
-        {/* MIDDLE: 3 Vertical Character Cards (9:16 Aspect Ratio) Side-by-Side */}
-        <div className="flex flex-col md:flex-row items-center justify-center gap-6 w-full max-w-5xl my-2">
+        {/* MIDDLE: slots scroll if needed; cards scale to viewport so CTA stays on-screen */}
+        <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center overflow-y-auto custom-scrollbar py-2">
+        <div className="flex flex-col md:flex-row items-center justify-center gap-4 md:gap-6 w-full max-w-5xl">
           {[0, 1, 2].map((index) => {
             const char = mainCharacterSlots[index];
             const isSelected = selectedSlotIndex === index;
@@ -255,7 +256,7 @@ export const TitleScreen: React.FC = () => {
                   }
                 }}
                 className={cn(
-                  "relative flex flex-col rounded-lg border-2 overflow-hidden cursor-pointer transition-all duration-300 w-64 md:w-72 aspect-[9/16] shadow-xl group",
+                  "relative flex flex-col rounded-lg border-2 overflow-hidden cursor-pointer transition-all duration-300 w-[min(16rem,42vw)] sm:w-[min(18rem,28vw)] h-[min(52vh,26rem)] max-h-[26rem] aspect-[9/16] shadow-xl group shrink-0",
                   hasCharacter
                     ? isSelected
                       ? "border-amber-400 bg-black ring-3 ring-amber-500/10 shadow-[0_0_30px_rgba(245,158,11,0.25)] z-20"
@@ -318,8 +319,10 @@ export const TitleScreen: React.FC = () => {
           })}
         </div>
 
-        {/* BOTTOM: Action Buttons Section (Only Create New Character is placed below cards) */}
-        <div className="flex justify-center w-full max-w-sm my-4">
+        </div>
+
+        {/* BOTTOM: always visible create CTA (safe area) */}
+        <div className="shrink-0 flex justify-center w-full max-w-sm pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {/* Create New Character Button */}
           <button
             onClick={handleNewGame}
@@ -334,7 +337,7 @@ export const TitleScreen: React.FC = () => {
         </div>
 
         {/* FOOTER: Version Info */}
-        <div className="mt-2 mb-1 text-[8px] font-black text-stone-600 uppercase tracking-[1em] text-center">
+        <div className="shrink-0 mt-1 mb-1 text-[8px] font-black text-stone-600 uppercase tracking-[1em] text-center">
           Version 3.0.0 // Prime Protocol
         </div>
       </div>

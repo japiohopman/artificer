@@ -1034,7 +1034,7 @@ const StepContent: React.FC<{
 }> = ({ step, newChar, setNewChar, selectedSlot, setSelectedSlot, onSelectRuleset, onSelectGender, isRulesetExplicitlySelected, isGenderExplicitlySelected, available, languageDetails, maxLanguageOptions, staticLanguages, allowedLanguagesPool }) => {
    switch (step) {
      case 'welcome': return <div className="h-full overflow-y-auto custom-scrollbar pr-2"><WelcomeStep ruleset={newChar.ruleset || '2014'} isExplicitlySelected={isRulesetExplicitlySelected} onSelectRuleset={onSelectRuleset} /></div>;
-     case 'slot': return <SlotStep selectedSlot={selectedSlot} onSelect={setSelectedSlot} />;
+     case 'slot': return <div className="h-full min-h-0 overflow-y-auto custom-scrollbar pr-1"><SlotStep selectedSlot={selectedSlot} onSelect={setSelectedSlot} /></div>;
      case 'species': {
         return <SelectionStep 
             title="Select Species & Heritage"
