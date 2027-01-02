@@ -13,7 +13,7 @@ if (src.includes('always visible create CTA')) {
 const replacements = [
   [
     '      {/* Main cinematic wrapper */}\n      <div className="relative z-10 flex flex-col items-center max-w-6xl w-full px-8 py-4 h-full justify-between select-none overflow-y-auto scrollbar-none">',
-    '      {/* Main cinematic wrapper — header + scrollable slots + sticky create CTA */}\n      <div className="relative z-10 flex flex-col items-center max-w-6xl w-full h-full max-h-full px-4 sm:px-8 py-3 select-none">',
+    '      {/* Main cinematic wrapper — header + scrollable slots + sticky create CTA */}\n      <div className="relative z-10 flex flex-col items-center max-w-6xl w-full h-full max-h-full min-h-0 px-4 sm:px-8 py-3 select-none">',
   ],
   [
     'className="text-center mt-2 mb-1"',
