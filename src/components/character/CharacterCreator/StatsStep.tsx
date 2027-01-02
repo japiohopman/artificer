@@ -220,6 +220,7 @@ export const StatsStep: React.FC<{
         </div>
         <div className="flex gap-2">
           <button
+            disabled={isRolling}
             onClick={() => {
               setPoolType('standard');
               setPool([...STANDARD_ARRAY]);
@@ -236,6 +237,7 @@ export const StatsStep: React.FC<{
           </button>
 
           <button
+            disabled={isRolling}
             onClick={() => {
               setPoolType('pointbuy');
               setPointBuyStats(defaultPointBuyStats);
@@ -252,6 +254,7 @@ export const StatsStep: React.FC<{
           </button>
 
           <button
+            disabled={isRolling}
             onClick={() => {
               setPoolType('rolled');
               setAssignments({});

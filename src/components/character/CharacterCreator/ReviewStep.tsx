@@ -5,10 +5,11 @@ import { cn } from '../../../lib/utils';
 import { GameIcon, GameIconName } from '../../../game_icons';
 import { ChromaKeyImage } from '../../ui/ChromaKeyImage';
 import { generateNPCImages } from '../../../services/ai/npcService';
-import { normalizeImageUrl, fetchEquipmentData } from '../../../services/storageService';
+import { normalizeImageUrl, fetchEquipmentData, fetchSpeciesData, fetchSubraceData, fetchBackgroundData } from '../../../services/storageService';
 import { NPCChoiceResolver, ResolvedItem } from '../../../lib/npcChoiceResolver';
 import { soundService } from '../../../services/soundService';
 import { atlasService } from '../../../services/atlasService';
+import { calculateAbilityScoreBonuses, ABILITY_SCORE_KEYS, hasCompleteAbilityScores, resolvePermanentAbilityScores } from '../../../lib/abilityScoreAllocation';
 
 
 export const ReviewStep: React.FC<{ 
@@ -19,6 +20,50 @@ export const ReviewStep: React.FC<{
     const [isUnpacking, setIsUnpacking] = useState(false);
     const [hasUnpacked, setHasUnpacked] = useState(false);
     const [itemDetails, setItemDetails] = useState<Record<string, any>>({});
+    const [reviewAbilityBonuses, setReviewAbilityBonuses] = useState<Partial<Character['stats']>>({});
+    const [isLoadingAbilityBonuses, setIsLoadingAbilityBonuses] = useState(true);
+
+    const backgroundChoicesKey = (newChar.choices?.background_ability_scores || []).join('|');
+    const backgroundAllowedKey = (newChar.choices?.background_ability_allowed || []).join('|');
+
+    useEffect(() => {
+        let cancelled = false;
+        const loadAbilityBonuses = async () => {
+            setIsLoadingAbilityBonuses(true);
+            try {
+                const [speciesData, subraceData, backgroundData] = await Promise.all([
+                    newChar.race ? fetchSpeciesData(newChar.race, newChar.ruleset) : Promise.resolve(null),
+                    newChar.subrace ? fetchSubraceData(newChar.subrace) : Promise.resolve(null),
+                    newChar.background ? fetchBackgroundData(newChar.background, newChar.ruleset) : Promise.resolve(null)
+                ]);
+                const bonuses = calculateAbilityScoreBonuses({
+                    ruleset: newChar.ruleset,
+                    speciesData,
+                    subraceData,
+                    backgroundChoices: newChar.choices?.background_ability_scores,
+                    allowedBackgroundAbilities: newChar.choices?.background_ability_allowed || backgroundData?.allowed_ability_scores || []
+                });
+                if (!cancelled) setReviewAbilityBonuses(bonuses);
+            } catch (error) {
+                console.error('Failed to calculate ability bonuses for character review:', error);
+                if (!cancelled) setReviewAbilityBonuses({});
+            } finally {
+                if (!cancelled) setIsLoadingAbilityBonuses(false);
+            }
+        };
+        void loadAbilityBonuses();
+        return () => { cancelled = true; };
+    }, [
+        newChar.race,
+        newChar.subrace,
+        newChar.background,
+        newChar.ruleset,
+        backgroundChoicesKey,
+        backgroundAllowedKey
+    ]);
+
+    const hasReviewAbilityScores = hasCompleteAbilityScores(newChar.stats);
+    const reviewStats = resolvePermanentAbilityScores(newChar.stats, reviewAbilityBonuses);
 
     React.useEffect(() => {
         // Automatic unpacking on mount
@@ -241,13 +286,24 @@ export const ReviewStep: React.FC<{
                     <div className="space-y-4">
                         <h4 className="text-[11px] font-black text-dragon-darkRed uppercase tracking-[0.4em] border-b border-dragon-gold/20 pb-2">Core Attributes</h4>
                         <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-                            {Object.entries(newChar.stats || {}).map(([stat, val]) => (
-                                <div key={stat} className={cn("p-3 border rounded-sm flex flex-col items-center gap-1 transition-all", abilityColors[stat])}>
-                                    <span className="text-[9px] font-black uppercase opacity-60">{stat}</span>
-                                    <span className="text-2xl font-header font-black leading-none">{val}</span>
-                                    <span className="text-[10px] font-bold opacity-40">({val >= 10 ? '+' : ''}{Math.floor((val - 10) / 2)})</span>
-                                </div>
-                            ))}
+                            {hasReviewAbilityScores && !isLoadingAbilityBonuses ? ABILITY_SCORE_KEYS.map(stat => {
+                                const baseScore = newChar.stats![stat];
+                                const permanentBonus = reviewAbilityBonuses[stat] || 0;
+                                const totalScore = reviewStats[stat];
+                                const modifier = Math.floor((totalScore - 10) / 2);
+                                return (
+                                    <div key={stat} className={cn("p-3 border rounded-sm flex flex-col items-center gap-1 transition-all", abilityColors[stat])}>
+                                        <span className="text-[9px] font-black uppercase opacity-60">{stat}</span>
+                                        <span className="text-2xl font-header font-black leading-none">{totalScore}</span>
+                                        <span className="text-[10px] font-bold opacity-60">({modifier >= 0 ? '+' : ''}{modifier})</span>
+                                        {permanentBonus !== 0 && <span className="text-[8px] font-bold opacity-50">Base {baseScore} {permanentBonus > 0 ? '+' : ''}{permanentBonus}</span>}
+                                    </div>
+                                );
+                            }) : (
+                                <p className="col-span-3 sm:col-span-6 text-center text-xs text-parchment-500">
+                                    {isLoadingAbilityBonuses ? 'Calculating species/background bonuses…' : 'Ability scores are incomplete in this character.'}
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -260,13 +316,14 @@ export const ReviewStep: React.FC<{
                                 </h4>
                                 <div className="grid grid-cols-2 gap-2">
                                     {['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].map(abbr => {
-                                        const statVal = (newChar.stats as any)?.[abbr.toLowerCase()] || 10;
-                                        const mod = Math.floor((statVal - 10) / 2);
+                                        const statKey = abbr.toLowerCase() as keyof typeof reviewStats;
+                                        const statVal = hasReviewAbilityScores && !isLoadingAbilityBonuses ? reviewStats[statKey] : null;
+                                        const mod = statVal === null ? null : Math.floor((statVal - 10) / 2);
                                         const isProficient = (newChar.proficiencies || []).some(p => {
                                             const pName = typeof p === 'string' ? p : (p as any).name || (p as any).index || '';
                                             return pName.toLowerCase().includes(`saving throw: ${abbr.toLowerCase()}`);
                                         });
-                                        const bonus = mod + (isProficient ? 2 : 0);
+                                        const bonus = mod === null ? null : mod + (isProficient ? 2 : 0);
                                         
                                         return (
                                             <div key={abbr} className={cn(
@@ -278,7 +335,7 @@ export const ReviewStep: React.FC<{
                                                     <span className="text-[9px] font-black text-parchment-400">{abbr}</span>
                                                 </div>
                                                 <span className={cn("text-[11px] font-black tabular-nums font-header", isProficient ? "text-dragon-darkRed" : "text-parchment-800")}>
-                                                    {bonus >= 0 ? `+${bonus}` : bonus}
+                                                    {bonus === null ? '—' : bonus >= 0 ? `+${bonus}` : bonus}
                                                 </span>
                                             </div>
                                         );

@@ -12,6 +12,8 @@ import { deterministicDiceAdapter } from '../../dice_roller/deterministicDiceAda
 import { DeterministicDiceViewer } from '../dice/DeterministicDiceViewer';
 import { useCharacterStore } from '../../store/useCharacterStore';
 import { useAudioStore } from '../../store/useAudioStore';
+import { canApplyAbilityScoreIncrease, resolvePermanentAbilityScores } from '../../lib/abilityScoreAllocation';
+import type { AbilityScoreKey } from '../../lib/abilityScoreAllocation';
 
 const Sparkle: React.FC<{ delay: number; x: string; y: string }> = ({ delay, x, y }) => (
   <motion.div
@@ -172,20 +174,24 @@ export const LevelUpOverlay: React.FC = () => {
   const pointsRemaining = 2 - pointsSpent;
 
   const handleStatChange = (statId: string, delta: number) => {
+    const abilityKey = statId as AbilityScoreKey;
     const currentIncreases = session.statIncreases || {};
     const currentVal = currentIncreases[statId] || 0;
-    const baseVal = (character.stats as any)[statId] || 10;
+    if (!['str', 'dex', 'con', 'int', 'wis', 'cha'].includes(statId)) return;
+    const permanentScores = resolvePermanentAbilityScores(character.stats, character.abilityScoreBonuses);
+    const permanentScore = permanentScores[abilityKey];
 
     if (delta > 0 && pointsRemaining <= 0) return;
     if (delta < 0 && currentVal <= 0) return;
-    if (delta > 0 && baseVal + currentVal >= 20) return;
+    if (delta > 0 && !canApplyAbilityScoreIncrease(permanentScore, currentVal + delta)) return;
 
     const newIncreases = {
       ...currentIncreases,
       [statId]: currentVal + delta
     };
 
-    const newConVal = (character.stats?.con || 10) + (newIncreases.con || 0);
+    const permanentCon = resolvePermanentAbilityScores(character.stats, character.abilityScoreBonuses).con;
+    const newConVal = permanentCon + (newIncreases.con || 0);
     const newConMod = Math.floor((newConVal - 10) / 2);
     const updatedHpIncrease = Math.max(1, (session.hpRollResult ?? Math.floor(classHitDie / 2) + 1) + newConMod);
 

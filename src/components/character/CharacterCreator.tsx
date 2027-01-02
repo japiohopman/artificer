@@ -1130,7 +1130,24 @@ const StepContent: React.FC<{
                 ['cleric', 'druid', 'ranger'].includes(lowVal) ? 'wis' :
                 ['bard', 'sorcerer', 'warlock', 'paladin'].includes(lowVal) ? 'cha' : 'cha';
 
-            setNewChar({...newChar, class: val, proficiencies: [], inventory: {}, knownSpells: [], preparedSpells: [], spellSlots: {}, spellcastingAbility: spellAbility, choices: {}});
+            setNewChar(prev => {
+              const preservedChoices: Character['choices'] = {};
+              ['ability_score_method', 'background_ability_scores', 'background_ability_allowed'].forEach(key => {
+                const value = prev.choices?.[key];
+                if (Array.isArray(value)) preservedChoices[key] = value;
+              });
+              return {
+                ...prev,
+                class: val,
+                proficiencies: [],
+                inventory: {},
+                knownSpells: [],
+                preparedSpells: [],
+                spellSlots: {},
+                spellcastingAbility: spellAbility,
+                choices: preservedChoices
+              };
+            });
          }}
          category="class"
       />;
