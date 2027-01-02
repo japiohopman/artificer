@@ -10,6 +10,36 @@ interface SlotStepProps {
   onSelect: (slot: number) => void;
 }
 
+const CharacterSlotPortrait: React.FC<{ character: Character }> = ({ character }) => {
+  const imageSources = Array.from(
+    new Set([character.imageUrl, character.avatarUrl].filter((source): source is string => Boolean(source)))
+  );
+  const [sourceIndex, setSourceIndex] = React.useState(0);
+
+  React.useEffect(() => {
+    setSourceIndex(0);
+  }, [character.id, character.imageUrl, character.avatarUrl]);
+
+  const source = imageSources[sourceIndex];
+  if (!source) {
+    return (
+      <div className="w-full h-full bg-dragon-red/10 flex items-center justify-center">
+        <GameIcon name="user" size={32} color="currentColor" className="text-dragon-red/40" />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      key={source}
+      src={source}
+      alt={character.name}
+      className="w-full h-full object-cover"
+      onError={() => setSourceIndex(current => current + 1)}
+    />
+  );
+};
+
 export const SlotStep: React.FC<SlotStepProps> = ({ selectedSlot, onSelect }) => {
   const { mainCharacterSlots } = useCharacterStore();
   
@@ -20,9 +50,9 @@ export const SlotStep: React.FC<SlotStepProps> = ({ selectedSlot, onSelect }) =>
   };
 
   return (
-    <div id="slot-step" className="max-w-4xl mx-auto flex flex-col items-center space-y-12 py-12">
+    <div id="slot-step" className="max-w-4xl mx-auto flex flex-col items-center space-y-6 py-4 sm:py-6 px-2 w-full min-h-0">
       <div className="text-center space-y-4">
-        <h2 className="text-4xl font-header font-black text-dragon-darkRed uppercase tracking-tight">Select Save Manifest</h2>
+        <h2 className="text-2xl sm:text-3xl md:text-4xl font-header font-black text-dragon-darkRed uppercase tracking-tight">Select Save Manifest</h2>
         <p className="text-parchment-600 font-medium italic max-w-xl">
           "The Codex has three sanctums of memory. To create anew where data dwells, the old must be overwritten."
         </p>
@@ -39,7 +69,7 @@ export const SlotStep: React.FC<SlotStepProps> = ({ selectedSlot, onSelect }) =>
               whileHover={{ y: -5 }}
               onClick={() => onSelect(slot)}
               className={cn(
-                "relative flex flex-col overflow-hidden border-2 rounded-sm transition-all text-left h-96 group",
+                "relative flex flex-col overflow-hidden border-2 rounded-sm transition-all text-left min-h-[16rem] h-[min(22rem,50vh)] max-h-96 group",
                 isSelected 
                   ? "border-dragon-red ring-4 ring-dragon-red/10 shadow-2xl" 
                   : "border-dragon-gold/20 hover:border-dragon-gold/40 shadow-lg bg-parchment-50/50"
@@ -57,33 +87,12 @@ export const SlotStep: React.FC<SlotStepProps> = ({ selectedSlot, onSelect }) =>
                 {isSelected && <div className="w-2 h-2 rounded-full bg-white animate-pulse" />}
               </div>
 
-              {/* Slot Content */}
+              {/* Content */}
               <div className="flex-1 flex flex-col items-center justify-center p-6 space-y-4 relative">
                 {character ? (
                   <>
-                      <div className="w-32 h-32 bg-white rounded-sm border-2 border-dragon-gold/20 overflow-hidden relative shadow-sm group-hover:scale-105 transition-transform">
-                        {character ? (
-                          <img 
-                            src={character.avatarUrl || `https://raw.githubusercontent.com/japiohopman/artificer/main/public/data/character_save/images/slot${slot}/slot${slot}_avatar.webp`}
-                            alt={character.name} 
-                            className="w-full h-full object-cover"
-                            referrerPolicy="no-referrer"
-                            onError={(e) => {
-                              const target = e.target as HTMLImageElement;
-                              const slotId = `slot${slot}`;
-                              if (!target.src.includes('raw.githubusercontent.com')) {
-                                target.src = `https://raw.githubusercontent.com/japiohopman/artificer/main/public/data/character_save/images/${slotId}/${slotId}_avatar.webp`;
-                              } else {
-                                // If already raw and still fail, use placeholder
-                                target.src = `https://picsum.photos/seed/${slotId}/200/200`;
-                              }
-                            }}
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-dragon-red/20">
-                             <GameIcon name="user" size={48} color="currentColor" />
-                          </div>
-                       )}
+                    <div className="w-24 h-24 rounded-sm border-2 border-dragon-gold/30 overflow-hidden shadow-inner relative">
+                       <CharacterSlotPortrait character={character} />
                        <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
                      </div>
                     
