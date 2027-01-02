@@ -283,8 +283,9 @@ export function getEffectiveStats(character: Character | undefined): Character['
 
   const statsKeys: (keyof Character['stats'])[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   statsKeys.forEach(s => {
-    // Add bonuses first
-    effectiveStats[s] = safeNum(effectiveStats[s]) + bonuses[s];
+    // Apply persisted species/background increases once, before equipment and passive bonuses.
+    const abilityScoreBonus = safeNum(character.abilityScoreBonuses?.[s]);
+    effectiveStats[s] = safeNum(effectiveStats[s]) + abilityScoreBonus + bonuses[s];
     
     // Apply set value if it's higher than the current value
     if (sets[s] > effectiveStats[s]) {
@@ -294,12 +295,12 @@ export function getEffectiveStats(character: Character | undefined): Character['
 
   // Attach the modifiers info for UI indicators (optional, but good for debugging/UX)
   (effectiveStats as any)._isModified = {
-    str: bonuses.str !== 0 || sets.str > baseStats.str,
-    dex: bonuses.dex !== 0 || sets.dex > baseStats.dex,
-    con: bonuses.con !== 0 || sets.con > baseStats.con,
-    int: bonuses.int !== 0 || sets.int > baseStats.int,
-    wis: bonuses.wis !== 0 || sets.wis > baseStats.wis,
-    cha: bonuses.cha !== 0 || sets.cha > baseStats.cha,
+    str: safeNum(character.abilityScoreBonuses?.str) !== 0 || bonuses.str !== 0 || sets.str > baseStats.str,
+    dex: safeNum(character.abilityScoreBonuses?.dex) !== 0 || bonuses.dex !== 0 || sets.dex > baseStats.dex,
+    con: safeNum(character.abilityScoreBonuses?.con) !== 0 || bonuses.con !== 0 || sets.con > baseStats.con,
+    int: safeNum(character.abilityScoreBonuses?.int) !== 0 || bonuses.int !== 0 || sets.int > baseStats.int,
+    wis: safeNum(character.abilityScoreBonuses?.wis) !== 0 || bonuses.wis !== 0 || sets.wis > baseStats.wis,
+    cha: safeNum(character.abilityScoreBonuses?.cha) !== 0 || bonuses.cha !== 0 || sets.cha > baseStats.cha,
   };
 
   return effectiveStats;

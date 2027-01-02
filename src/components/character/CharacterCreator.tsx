@@ -30,6 +30,12 @@ import { ValidationOverlay, MissingStepItem } from './CharacterCreator/Validatio
 import { saveService } from '../../services/saveService';
 import { atlasService } from '../../services/atlasService';
 import { injectFontFace, getLanguageFontFamily } from '../../lib/fontLoader';
+import { validate2024BackgroundAbilityScores } from '../../lib/backgroundUtils';
+import {
+  calculateAbilityScoreBonuses,
+  resolveAbilityScoreMethod,
+  validateAbilityScoreAllocation
+} from '../../lib/abilityScoreAllocation';
 
 // Types for the creation flow
 type CreationStep = 
@@ -89,7 +95,10 @@ export function createRulesetResetCharacterState(prevChar: Partial<Character>, r
     items: {},
     containers: {},
     equipment: { containerId: '', slots: [] },
-    choices: {}
+    choices: {
+      ...prevChar.choices,
+      ability_score_method: prevChar.choices?.ability_score_method || ['standard']
+    }
   };
 }
 
@@ -161,6 +170,17 @@ export function evaluateMissingRequiredSteps(newChar: Partial<Character>, select
     });
   }
 
+  const abilityScoreMethod = resolveAbilityScoreMethod(newChar.choices?.ability_score_method);
+  const abilityScoreValidation = validateAbilityScoreAllocation(newChar.stats, abilityScoreMethod);
+  if (!abilityScoreValidation.valid) {
+    missing.push({
+      stepId: 'stats',
+      label: 'Ability Scores',
+      icon: 'dice',
+      reason: abilityScoreValidation.reason || 'Ability scores are incomplete'
+    });
+  }
+
   return missing;
 }
 
@@ -197,11 +217,10 @@ export const CharacterCreator: React.FC = () => {
   // New character state
   const [newChar, setNewChar] = useState<Partial<Character>>({
     ruleset: '2014',
-    level: 0,
+    level: 1,
     xp: 0,
     saveVersion: 2,
     gender: 'Male',
-    stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
     proficiencies: [],
     traits: [],
     features: [],
@@ -234,7 +253,7 @@ export const CharacterCreator: React.FC = () => {
     languages: ['common'],
     preparedSpells: [],
     spellSlots: {},
-    choices: {}
+    choices: { ability_score_method: ['standard'] }
   });
 
   const handleRulesetChange = (ruleset: '2014' | '2024') => {
@@ -664,7 +683,10 @@ export const CharacterCreator: React.FC = () => {
         case 'background': return !!newChar.background;
         case 'backstory': return !!(newChar.name && newChar.name.trim() && newChar.backstory && newChar.backstory.trim());
         case 'alignment': return !!newChar.alignment;
-        case 'stats': return true;
+        case 'stats': {
+          const method = resolveAbilityScoreMethod(newChar.choices?.ability_score_method);
+          return validateAbilityScoreAllocation(newChar.stats, method).valid;
+        }
         case 'appearance': return true;
         default: return true;
     }
@@ -715,37 +737,53 @@ export const CharacterCreator: React.FC = () => {
     let finalHp = 10;
 
     try {
-        const [sData, subData, cData] = await Promise.all([
+        const [sData, subData, cData, backgroundData] = await Promise.all([
             newChar.race ? fetchSpeciesData(newChar.race, newChar.ruleset) : null,
             newChar.subrace ? fetchSubraceData(newChar.subrace) : null,
-            newChar.class ? fetchClassData(newChar.class, newChar.ruleset) : null
+            newChar.class ? fetchClassData(newChar.class, newChar.ruleset) : null,
+            newChar.background ? fetchBackgroundData(newChar.background, newChar.ruleset) : null
         ]);
 
+        const abilityScoreMethod = resolveAbilityScoreMethod(newChar.choices?.ability_score_method);
+        const abilityScoreValidation = validateAbilityScoreAllocation(newChar.stats, abilityScoreMethod);
+        if (!abilityScoreValidation.valid) {
+          setCurrentStep('stats');
+          setIsValidationOpen(true);
+          soundService.playEffect('UI_ERROR');
+          return;
+        }
+
+        const abilityScoreBonuses = calculateAbilityScoreBonuses({
+          ruleset: newChar.ruleset,
+          speciesData: sData,
+          subraceData: subData,
+          backgroundChoices: newChar.choices?.background_ability_scores,
+          allowedBackgroundAbilities: backgroundData?.allowed_ability_scores || []
+        });
+
+        if (newChar.ruleset === '2024') {
+          const backgroundAbilityValidation = validate2024BackgroundAbilityScores(
+            newChar.choices?.background_ability_scores,
+            backgroundData?.allowed_ability_scores || []
+          );
+          if (!backgroundAbilityValidation.valid) {
+            setCurrentStep('stats');
+            setIsValidationOpen(true);
+            soundService.playEffect('UI_ERROR');
+            return;
+          }
+        }
+
         if (cData?.hit_die) {
-            const conVal = (newChar.stats?.con || 10);
-            let totalCon = conVal;
-            if (sData?.ability_bonuses) {
-                const b = sData.ability_bonuses.find((ab: any) => ab.ability_score.index === 'con');
-                if (b) totalCon += b.bonus;
+            const baseConstitution = newChar.stats?.con;
+            if (!Number.isInteger(baseConstitution)) {
+              throw new Error('Cannot finalize character without a valid Constitution score.');
             }
-            if (subData?.ability_bonuses) {
-                const b = subData.ability_bonuses.find((ab: any) => ab.ability_score.index === 'con');
-                if (b) totalCon += b.bonus;
-            }
-            const conMod = Math.floor((totalCon - 10) / 2);
-            
-            // Level 0: Half hit die + Con mod (min 1)
-            // Level 1: Max hit die + Con mod
-            const level = newChar.level || 0;
-            if (level === 0) {
-                finalHp = Math.max(1, Math.floor(cData.hit_die / 2) + conMod);
-            } else {
-                finalHp = cData.hit_die + conMod;
-                // Add HP for subsequent levels
-                for (let i = 2; i <= level; i++) {
-                    finalHp += Math.floor(cData.hit_die / 2) + 1 + conMod;
-                }
-            }
+            const totalConstitution = baseConstitution + abilityScoreBonuses.con;
+            const conMod = Math.floor((totalConstitution - 10) / 2);
+            const level = 1;
+            // A new playable character always starts at level 1: maximum hit die plus Constitution modifier.
+            finalHp = Math.max(1, cData.hit_die + conMod);
 
             // Apply HP bonuses from traits (e.g. Dwarven Toughness)
             newChar.traits?.forEach(trait => {
@@ -774,7 +812,12 @@ export const CharacterCreator: React.FC = () => {
 
         const { calculateMaxSpellSlots } = await import('../../lib/statCalculations');
         const { createDefaultEquipment, createDefaultBackpack } = await import('../../lib/inventoryUtils');
-        const maxSlots = calculateMaxSpellSlots(newChar as Character);
+        const characterForCalculations = {
+          ...newChar,
+          level: 1,
+          abilityScoreBonuses
+        } as Character;
+        const maxSlots = calculateMaxSpellSlots(characterForCalculations);
         const spellSlots: Record<string, { current: number; max: number }> = {};
         Object.entries(maxSlots).forEach(([lvl, max]) => {
             spellSlots[lvl] = { current: max, max };
@@ -800,6 +843,8 @@ export const CharacterCreator: React.FC = () => {
           ...newChar as Character,
           id: charId,
           name: newChar.name || 'Hero',
+          level: 1,
+          abilityScoreBonuses,
           hp: finalHp,
           maxHp: finalHp,
           spellcastingAbility,
@@ -825,7 +870,10 @@ export const CharacterCreator: React.FC = () => {
         }
 
         // 2. Save character JSON to GitHub
-        await saveService.saveCharacter(finalizedChar, selectedSlot || undefined);
+        const saveSucceeded = await saveService.saveCharacter(finalizedChar, selectedSlot || undefined);
+        if (!saveSucceeded) {
+          throw new Error('The character save was not confirmed by the storage service.');
+        }
 
         // 3. Update local store
         setMainCharacter(finalizedChar);

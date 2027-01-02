@@ -36,6 +36,8 @@ export interface Character {
     wis: number;
     cha: number;
   };
+  /** Rule-derived race/background ability score increases, kept separate from assigned base scores. */
+  abilityScoreBonuses?: Partial<Character['stats']>;
   proficiencies: ProficiencyRef[];
   skills?: ProficiencyRef[];
   traits: { name: string; index: string; desc: string; trait_specific?: any }[];

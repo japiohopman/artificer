@@ -11,9 +11,14 @@ import {
   normalizeAllocations,
   BackgroundAbilityScoreAllocations
 } from '../../../lib/backgroundUtils';
-
-const POINT_BUY_COSTS: Record<number, number> = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
-const MAX_POINT_BUY = 27;
+import {
+  AbilityScoreMethod,
+  MAX_POINT_BUY,
+  POINT_BUY_COSTS,
+  resolveAbilityScoreMethod,
+  STANDARD_ARRAY,
+  validateAbilityScoreAllocation
+} from '../../../lib/abilityScoreAllocation';
 
 export const StatsStep: React.FC<{
   newChar: Partial<Character>;
@@ -23,16 +28,26 @@ export const StatsStep: React.FC<{
   const [subraceData, setSubraceData] = useState<any>(null);
   const [backgroundData, setBackgroundData] = useState<any>(null);
   const [isRolling, setIsRolling] = useState(false);
-  const [pool, setPool] = useState<number[]>([15, 14, 13, 12, 10, 8]);
-  const [poolType, setPoolType] = useState<'standard' | 'pointbuy' | 'rolled'>('standard');
-
   const statsList: (keyof Character['stats'])[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const labels: Record<string, string> = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
-  const [assignments, setAssignments] = useState<Record<string, number>>({});
-
-  const [pointBuyStats, setPointBuyStats] = useState<Record<string, number>>({
-    str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8
+  const initialMethod = resolveAbilityScoreMethod(newChar.choices?.ability_score_method) || 'standard';
+  const [pool, setPool] = useState<number[]>([...STANDARD_ARRAY]);
+  const [poolType, setPoolType] = useState<AbilityScoreMethod>(initialMethod);
+  const [assignments, setAssignments] = useState<Record<string, number>>(() => {
+    if (initialMethod === 'pointbuy' || !newChar.stats) return {};
+    return Object.fromEntries(
+      statsList
+        .filter(stat => Number.isInteger(newChar.stats?.[stat]))
+        .map(stat => [stat, newChar.stats![stat]])
+    );
   });
+
+  const defaultPointBuyStats = { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 };
+  const [pointBuyStats, setPointBuyStats] = useState<Record<string, number>>(() =>
+    initialMethod === 'pointbuy' && newChar.stats
+      ? { ...defaultPointBuyStats, ...newChar.stats }
+      : defaultPointBuyStats
+  );
 
   const totalSpentPoints = Object.values(pointBuyStats).reduce((acc, score) => acc + (POINT_BUY_COSTS[score] || 0), 0);
   const remainingPoints = MAX_POINT_BUY - totalSpentPoints;
@@ -42,20 +57,16 @@ export const StatsStep: React.FC<{
     if (newChar.subrace) fetchSubraceData(newChar.subrace).then(setSubraceData);
     if (newChar.background) fetchBackgroundData(newChar.background, newChar.ruleset).then(setBackgroundData);
 
-    if (newChar.stats && Object.keys(assignments).length === 0) {
-      const initial: Record<string, number> = {};
-      statsList.forEach(s => {
-        if (newChar.stats && newChar.stats[s]) initial[s] = newChar.stats[s];
-      });
-      setAssignments(initial);
-    }
   }, [newChar.race, newChar.subrace, newChar.background, newChar.ruleset]);
 
   const handleAssign = (stat: keyof Character['stats'], value: number) => {
     const newAssignments = { ...assignments, [stat]: value };
     setAssignments(newAssignments);
-    const newStats = { ...(newChar.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }), [stat]: value };
-    setNewChar({ ...newChar, stats: newStats });
+    setNewChar(prev => ({
+      ...prev,
+      stats: { ...(prev.stats || {}), [stat]: value } as Character['stats'],
+      choices: { ...(prev.choices || {}), ability_score_method: [poolType] }
+    }));
     soundService.playEffect('UI_CLICK_LIGHT');
   };
 
@@ -63,8 +74,15 @@ export const StatsStep: React.FC<{
     const newAssignments = { ...assignments };
     delete newAssignments[stat];
     setAssignments(newAssignments);
-    const newStats = { ...(newChar.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }), [stat]: 10 };
-    setNewChar({ ...newChar, stats: newStats });
+    setNewChar(prev => {
+      const nextStats = { ...(prev.stats || {}) } as Partial<Character['stats']>;
+      delete nextStats[stat];
+      return {
+        ...prev,
+        stats: Object.keys(nextStats).length > 0 ? nextStats as Character['stats'] : undefined,
+        choices: { ...(prev.choices || {}), ability_score_method: [poolType] }
+      };
+    });
   };
 
   const handleRollAttribute = async (stat: keyof Character['stats']) => {
@@ -96,8 +114,12 @@ export const StatsStep: React.FC<{
       }
       
       setAssignments(newStats);
-      setNewChar({ ...newChar, stats: newStats as any });
       setPoolType('rolled');
+      setNewChar(prev => ({
+        ...prev,
+        stats: newStats as Character['stats'],
+        choices: { ...(prev.choices || {}), ability_score_method: ['rolled'] }
+      }));
     } catch (e) {
       console.error(e);
     } finally {
@@ -121,7 +143,11 @@ export const StatsStep: React.FC<{
 
     const updatedPointBuy = { ...pointBuyStats, [stat]: next };
     setPointBuyStats(updatedPointBuy);
-    setNewChar({ ...newChar, stats: updatedPointBuy as any });
+    setNewChar(prev => ({
+      ...prev,
+      stats: updatedPointBuy as Character['stats'],
+      choices: { ...(prev.choices || {}), ability_score_method: ['pointbuy'] }
+    }));
     soundService.playEffect('UI_CLICK_LIGHT');
   };
 
@@ -164,6 +190,10 @@ export const StatsStep: React.FC<{
   const allowedAbilities: string[] = backgroundData?.allowed_ability_scores || [];
   const currentAllocations = normalizeAllocations(newChar.choices?.background_ability_scores);
   const validation = validate2024BackgroundAbilityScores(currentAllocations, allowedAbilities);
+  const abilityScoreValidation = validateAbilityScoreAllocation(newChar.stats, poolType);
+  const allocationError = !abilityScoreValidation.valid
+    ? abilityScoreValidation.reason
+    : (newChar.ruleset === '2024' && !validation.valid ? validation.reason : undefined);
 
   const handleUpdate2024Allocations = (newAllocations: BackgroundAbilityScoreAllocations) => {
     const arrayChoices: string[] = [];
@@ -192,9 +222,13 @@ export const StatsStep: React.FC<{
           <button
             onClick={() => {
               setPoolType('standard');
-              setPool([15, 14, 13, 12, 10, 8]);
+              setPool([...STANDARD_ARRAY]);
               setAssignments({});
-              setNewChar({ ...newChar, stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } });
+              setNewChar(prev => ({
+                ...prev,
+                stats: undefined,
+                choices: { ...(prev.choices || {}), ability_score_method: ['standard'] }
+              }));
             }}
             className={cn("px-3 py-1.5 rounded-sm text-[10px] font-black uppercase border transition-all", poolType === 'standard' ? "bg-dragon-red text-white border-dragon-gold shadow-md" : "bg-white/40 border-dragon-gold/30 text-dragon-darkRed hover:bg-white")}
           >
@@ -204,8 +238,13 @@ export const StatsStep: React.FC<{
           <button
             onClick={() => {
               setPoolType('pointbuy');
-              setPointBuyStats({ str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 });
-              setNewChar({ ...newChar, stats: { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 } });
+              setPointBuyStats(defaultPointBuyStats);
+              setAssignments({});
+              setNewChar(prev => ({
+                ...prev,
+                stats: defaultPointBuyStats,
+                choices: { ...(prev.choices || {}), ability_score_method: ['pointbuy'] }
+              }));
             }}
             className={cn("px-3 py-1.5 rounded-sm text-[10px] font-black uppercase border transition-all", poolType === 'pointbuy' ? "bg-dragon-red text-white border-dragon-gold shadow-md" : "bg-white/40 border-dragon-gold/30 text-dragon-darkRed hover:bg-white")}
           >
@@ -216,6 +255,11 @@ export const StatsStep: React.FC<{
             onClick={() => {
               setPoolType('rolled');
               setAssignments({});
+              setNewChar(prev => ({
+                ...prev,
+                stats: undefined,
+                choices: { ...(prev.choices || {}), ability_score_method: ['rolled'] }
+              }));
             }}
             className={cn("px-3 py-1.5 rounded-sm text-[10px] font-black uppercase border transition-all flex items-center gap-1.5", poolType === 'rolled' ? "bg-dragon-red text-white border-dragon-gold shadow-md" : "bg-white/40 border-dragon-gold/30 text-dragon-darkRed hover:bg-white")}
           >
@@ -224,6 +268,44 @@ export const StatsStep: React.FC<{
           </button>
         </div>
       </div>
+
+      {poolType === 'standard' && (
+        <div className="lg:hidden flex flex-wrap items-center gap-2 rounded-sm border border-dragon-gold/30 bg-dragon-darkRed/95 p-3">
+          <span className="w-full text-[9px] font-black uppercase tracking-widest text-dragon-gold">Tap a score to assign it</span>
+          {pool.map((value, index) => {
+            const isAssigned = usedIndices.includes(index);
+            return (
+              <button
+                key={`${value}-mobile-${index}`}
+                data-testid={`ability-score-pool-${index}`}
+                disabled={isAssigned || isRolling}
+                onClick={() => {
+                  const nextStat = statsList.find(stat => assignments[stat] === undefined);
+                  if (nextStat) handleAssign(nextStat, value);
+                }}
+                className={cn(
+                  "h-10 min-w-10 rounded-sm border-2 px-3 font-header text-lg font-black transition-all",
+                  isAssigned
+                    ? "border-white/10 bg-black/40 text-white/25"
+                    : "border-dragon-gold/50 bg-white/10 text-dragon-gold"
+                )}
+              >
+                {value}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {poolType === 'rolled' && (
+        <button
+          type="button"
+          className="lg:hidden rounded-sm border border-dragon-gold/50 bg-dragon-red px-3 py-2 text-xs font-black uppercase text-white"
+          onClick={handleRollPool}
+          disabled={isRolling || diceService.isRolling}
+        >
+          Roll all 6 attributes
+        </button>
+      )}
 
       {/* 2024 Background Ability Score Increases Selection */}
       {newChar.ruleset === '2024' && backgroundData?.allowed_ability_scores && (
@@ -322,15 +404,22 @@ export const StatsStep: React.FC<{
         </div>
       )}
 
+      {allocationError && (
+        <p role="status" className="rounded-sm border border-dragon-red/30 bg-dragon-red/5 px-3 py-2 text-[10px] font-bold text-dragon-red">
+          {allocationError}
+        </p>
+      )}
+
       <div className="flex-1 flex gap-6 overflow-hidden">
         {/* Attributes Column */}
         <div className="w-full lg:w-[65%] space-y-2 overflow-y-auto pr-2 custom-scrollbar">
           {statsList.map(stat => {
-            const base = poolType === 'pointbuy' ? (pointBuyStats[stat] || 8) : (assignments[stat] || 10);
+            const assignedBase = poolType === 'pointbuy' ? pointBuyStats[stat] : assignments[stat];
+            const hasAssignment = poolType === 'pointbuy' || assignments[stat] !== undefined;
+            const base = assignedBase ?? 10;
             const bonus = getBonus(stat);
-            const total = base + bonus;
-            const mod = Math.floor((total - 10) / 2);
-            const hasAssignment = assignments[stat] !== undefined || poolType === 'pointbuy';
+            const total = hasAssignment ? base + bonus : null;
+            const mod = total === null ? null : Math.floor((total - 10) / 2);
 
             return (
               <div key={stat} className={cn("p-3.5 bg-white/60 border rounded-sm flex items-center justify-between group transition-all", hasAssignment ? "border-dragon-red/30 bg-white/80 shadow-sm" : "border-dragon-gold/20 hover:border-dragon-red/30")}>
@@ -351,8 +440,8 @@ export const StatsStep: React.FC<{
                   {/* Score and Modifier Badge */}
                   <div className="flex items-center gap-2">
                     <div className="flex flex-col items-center w-14 h-14 bg-dragon-gold/10 border border-dragon-gold/30 rounded-sm justify-center shadow-inner relative overflow-hidden">
-                      <span className="text-2xl font-header font-black text-dragon-darkRed leading-none mb-0.5">{total}</span>
-                      <span className="text-[9px] font-black uppercase bg-dragon-red/10 px-1 rounded text-dragon-red">{mod >= 0 ? `+${mod}` : mod}</span>
+                      <span className="text-2xl font-header font-black text-dragon-darkRed leading-none mb-0.5">{total ?? '—'}</span>
+                      <span className="text-[9px] font-black uppercase bg-dragon-red/10 px-1 rounded text-dragon-red">{mod === null ? 'UNASSIGNED' : mod >= 0 ? `+${mod}` : mod}</span>
                     </div>
                   </div>
 
@@ -428,6 +517,7 @@ export const StatsStep: React.FC<{
                     return (
                       <button
                         key={`${val}-${idx}`}
+                        data-testid={`ability-score-pool-${idx}`}
                         disabled={isAssigned || isRolling}
                         onClick={() => {
                           const nextStat = statsList.find(s => assignments[s] === undefined);
