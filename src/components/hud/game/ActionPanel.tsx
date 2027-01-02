@@ -302,14 +302,9 @@ export const ActionPanel: React.FC = () => {
             <div className="flex flex-wrap gap-2">
               {displayedActions.map(action => {
                 const isActive = targetingAction?.id === action.id;
-                const isFeaturePassive =
-                  action.category === 'Features' &&
-                  !(
-                    action.actionType === 'actions' ||
-                    action.actionType === 'bonusActions' ||
-                    action.actionType === 'reactions' ||
-                    action.actionType === 'objectInteractions'
-                  );
+                const isFeaturePassive = action.category === 'Features' && action.actionType == null;
+                const isFeatureMovementUnavailable = action.category === 'Features' && action.actionType === 'movement';
+                const isFeatureNonActivatable = isFeaturePassive || isFeatureMovementUnavailable;
                 const featureIndex = String(action.data?.index || action.id || '').toLowerCase();
                 const isAttackRider =
                   isFeaturePassive &&
@@ -324,12 +319,14 @@ export const ActionPanel: React.FC = () => {
                   ? activeChar.spellSlots?.[String(action.data.level)]
                   : null;
                 const hasNoSpellSlot = Boolean(action.category === 'Spells' && action.data?.level > 0 && (!spellSlots || spellSlots.current <= 0));
-                const isUnavailable = hasNoActionResource || hasNoSpellSlot || isFeaturePassive;
+                const isUnavailable = hasNoActionResource || hasNoSpellSlot || isFeatureNonActivatable;
                 const economyLabel = isAttackRider
                   ? 'On hit · once / turn'
                   : isFeaturePassive
                     ? 'Passive'
-                    : action.actionType === 'bonusActions'
+                    : isFeatureMovementUnavailable
+                      ? 'Movement'
+                      : action.actionType === 'bonusActions'
                       ? 'Bonus action'
                       : action.actionType === 'reactions'
                         ? 'Reaction'
@@ -343,10 +340,10 @@ export const ActionPanel: React.FC = () => {
                     whileTap={!isUnavailable ? { scale: 0.98 } : undefined}
                     disabled={isUnavailable}
                     onClick={() => handleActionClick(action)}
-                    title={isFeaturePassive ? action.description : undefined}
+                    title={isFeatureNonActivatable ? action.description : undefined}
                     className={cn(
                       "min-w-[150px] max-w-[260px] flex-1 flex items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors",
-                      isFeaturePassive
+                      isFeatureNonActivatable
                         ? "cursor-default border-white/5 bg-black/25 text-white/55"
                         : isUnavailable
                           ? "cursor-not-allowed border-white/5 bg-black/30 text-white/25"
