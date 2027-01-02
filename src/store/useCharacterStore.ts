@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { ItemInstance, InventoryContainer, InventorySlot } from '../types/inventory';
 import { useWorldStore } from './useWorldStore';
 import { ActiveLevelUpSession, evaluateNextLevelStep, validateLevelUpCommit, resolveLevelUpFeatures } from '../lib/progressionUtils';
+import { resolvePermanentAbilityScores } from '../lib/abilityScoreAllocation';
 
 export type Emotion = 'Neutral' | 'Curious' | 'Skeptical' | 'Happy' | 'Greedy' | 'Angry' | 'Sad' | 'Surprised' | 'Proud';
 
@@ -36,6 +37,8 @@ export interface Character {
     wis: number;
     cha: number;
   };
+  /** Rule-derived race/background ability score increases, kept separate from assigned base scores. */
+  abilityScoreBonuses?: Partial<Character['stats']>;
   proficiencies: ProficiencyRef[];
   skills?: ProficiencyRef[];
   traits: { name: string; index: string; desc: string; trait_specific?: any }[];
@@ -321,7 +324,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         ? rawRollVal
         : Math.min(session.classHitDie, Math.max(1, rollResult.total || (Math.floor(session.classHitDie / 2) + 1)));
 
-      const conModifier = Math.floor(((char.stats?.con || 10) - 10) / 2);
+      const permanentScores = resolvePermanentAbilityScores(char.stats, char.abilityScoreBonuses);
+      const conModifier = Math.floor((permanentScores.con - 10) / 2);
       const hpIncrease = Math.max(1, hpRollResult + conModifier);
 
       const activeSession: ActiveLevelUpSession = {
@@ -356,7 +360,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       if (updates.statIncreases?.con !== undefined && updates.hpIncrease === undefined) {
         if (char) {
           const conInc = merged.statIncreases.con || 0;
-          const conMod = Math.floor(((char.stats?.con || 10) + conInc - 10) / 2);
+          const permanentCon = resolvePermanentAbilityScores(char.stats, char.abilityScoreBonuses).con;
+          const conMod = Math.floor((permanentCon + conInc - 10) / 2);
           const baseRoll = merged.hpRollResult ?? Math.floor((merged.classHitDie || 8) / 2) + 1;
           merged.hpIncrease = Math.max(1, baseRoll + conMod);
         }
@@ -538,16 +543,17 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     characters: state.characters.map(c => {
       if (c.id !== id) return c;
       
-      const oldCon = c.stats.con || 10;
-      const newCon = newStats.con !== undefined ? newStats.con : oldCon;
-      const oldMod = Math.floor((oldCon - 10) / 2);
-      const newMod = Math.floor((newCon - 10) / 2);
+      const oldPermanentCon = resolvePermanentAbilityScores(c.stats, c.abilityScoreBonuses).con;
+      const updatedBaseStats = { ...c.stats, ...newStats };
+      const newPermanentCon = resolvePermanentAbilityScores(updatedBaseStats, c.abilityScoreBonuses).con;
+      const oldMod = Math.floor((oldPermanentCon - 10) / 2);
+      const newMod = Math.floor((newPermanentCon - 10) / 2);
       const modDiff = newMod - oldMod;
       const hpAdjust = modDiff * (c.level || 1);
 
       return { 
         ...c, 
-        stats: { ...c.stats, ...newStats },
+        stats: updatedBaseStats,
         hp: c.hp + hpAdjust,
         maxHp: (c.maxHp || 10) + hpAdjust
       };

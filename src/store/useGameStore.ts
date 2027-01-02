@@ -3,6 +3,7 @@ import { useUIStore } from './useUIStore';
 import { useCharacterStore } from './useCharacterStore';
 import * as combatUtils from '../components/combat/combatUtils';
 import { soundService } from '../services/soundService';
+import { getEffectiveStats } from '../lib/statCalculations';
 import type { DiceResult, DiceRollContext, DiceRollOutcome } from '../dice_roller/diceResolver';
 
 export interface RpsState {
@@ -1497,7 +1498,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         // d20 values and the initiative order always share the same results.
         const initialEntries = await Promise.all([
           ...activeParty.map(async (character: any) => {
-            const dexterityModifier = getDexterityModifier(character.stats?.dex);
+            const dexterityModifier = getDexterityModifier(getEffectiveStats(character).dex);
             const roll = await get().rollDiceBackground(
               `1d20${dexterityModifier >= 0 ? '+' : ''}${dexterityModifier}`,
               `Initiative: ${character.name}`,

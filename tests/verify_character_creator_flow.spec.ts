@@ -5,6 +5,12 @@ import path from 'path';
 const SLOT1_PATH = path.resolve(process.cwd(), 'public/data/character_save/json/slot1.json');
 let initialSlot1Content: string | null = null;
 
+async function assignStandardArray(page: import('@playwright/test').Page) {
+  for (const index of [0, 1, 2, 3, 4, 5]) {
+    await page.locator(`#creator-stage [data-testid="ability-score-pool-${index}"]:visible`).click();
+  }
+}
+
 test.beforeAll(() => {
   if (fs.existsSync(SLOT1_PATH)) {
     initialSlot1Content = fs.readFileSync(SLOT1_PATH, 'utf8');
@@ -126,7 +132,9 @@ test('verify complete guided character creator flow for 2014 ruleset', async ({ 
     await page.waitForTimeout(500);
 
     // 8. Attributes Step
-    console.log('8. Verifying Attributes Step...');
+    console.log('8. Verifying Attributes Step and assigning the complete Standard Array...');
+    await assignStandardArray(page);
+    await expect(page.locator('#next-stage-btn')).toBeEnabled();
     await page.click('#next-stage-btn');
     await page.waitForTimeout(500);
 
@@ -165,7 +173,7 @@ test('verify complete guided character creator flow for 2014 ruleset', async ({ 
     console.log('13. Verifying Review Step (Final Manifest)...');
     await expect(page.locator('h2:has-text("Final Manifest")')).toBeVisible();
     await expect(page.getByText('Arthur').first()).toBeVisible();
-    await expect(page.getByText('Level 0 fighter')).toBeVisible();
+    await expect(page.getByText('Level 1 fighter')).toBeVisible();
     await expect(page.locator('#review-ruleset-badge')).toContainText('Ruleset: D&D 5e (2014)');
 
     console.log('✓ Playwright guided 2014 character creator flow test complete!');
@@ -278,7 +286,9 @@ test('verify complete guided character creator flow for 2024 ruleset', async ({ 
     await page.waitForTimeout(500);
 
     // 8. Attributes Step
-    console.log('8. Verifying Attributes Step...');
+    console.log('8. Verifying Attributes Step and assigning the complete Standard Array...');
+    await assignStandardArray(page);
+    await expect(page.locator('#next-stage-btn')).toBeEnabled();
     await page.click('#next-stage-btn');
     await page.waitForTimeout(500);
 
@@ -313,7 +323,7 @@ test('verify complete guided character creator flow for 2024 ruleset', async ({ 
     console.log('14. Verifying Review Step (Final Manifest)...');
     await expect(page.locator('h2:has-text("Final Manifest")')).toBeVisible();
     await expect(page.getByText('Freya').first()).toBeVisible();
-    await expect(page.getByText('Level 0 paladin')).toBeVisible();
+    await expect(page.getByText('Level 1 paladin')).toBeVisible();
     await expect(page.locator('#review-ruleset-badge')).toContainText('Ruleset: D&D 5.5e (2024)');
 
     // 15. Commit Final Manifest

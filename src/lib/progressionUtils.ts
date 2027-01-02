@@ -1,6 +1,7 @@
 import { extractStructuredOptionsFromFeature, getChoiceLimit } from './atlasUtils';
 import { Character } from '../store/useCharacterStore';
 import { fetchSubclassesList, fetchFeatsList, fetchFeatData } from '../services/storageService';
+import { canApplyAbilityScoreIncrease, resolvePermanentAbilityScores } from './abilityScoreAllocation';
 
 export interface ActiveLevelUpSession {
   characterId: string;
@@ -77,9 +78,10 @@ export function evaluateFeatPrerequisites(
 
   const effectiveLevel = targetLevel ?? (character.level + 1);
 
+  const permanentScores = resolvePermanentAbilityScores(character.stats, character.abilityScoreBonuses);
   const getStat = (statName: string): number => {
-    const key = statName.toLowerCase().slice(0, 3) as keyof Character['stats'];
-    return character.stats?.[key] ?? 10;
+    const key = statName.toLowerCase().slice(0, 3) as keyof typeof permanentScores;
+    return permanentScores[key];
   };
 
   const statMap: Record<string, string> = {
@@ -117,7 +119,7 @@ export function evaluateFeatPrerequisites(
 
         const meetsStat = statsToTest.some(s => {
           const abbr = statMap[s] || s.slice(0, 3);
-          const currentVal = (character.stats as any)?.[abbr] ?? 10;
+          const currentVal = permanentScores[abbr as keyof typeof permanentScores] ?? 10;
           return currentVal >= minVal;
         });
 
@@ -301,7 +303,8 @@ export async function evaluateNextLevelStep(character: Character, overrideSubcla
 
   const fullFeatures = await resolveLevelUpFeatures(character, targetLevel, overrideSubclassChoice);
 
-  const conModifier = Math.floor(((character.stats?.con || 10) - 10) / 2);
+  const permanentScores = resolvePermanentAbilityScores(character.stats, character.abilityScoreBonuses);
+  const conModifier = Math.floor((permanentScores.con - 10) / 2);
   const classHitDie = classData?.hit_die || levelData.hit_die || 8;
   const defaultHpRollResult = Math.floor(classHitDie / 2) + 1;
   const defaultHpGain = Math.max(1, defaultHpRollResult + conModifier);
@@ -356,7 +359,8 @@ export async function validateLevelUpCommit(character: Character, session: Activ
     session.features = canonicalStep.features;
   }
 
-  const totalCon = (character.stats?.con || 10) + (session.statIncreases?.con || 0);
+  const permanentScores = resolvePermanentAbilityScores(character.stats, character.abilityScoreBonuses);
+  const totalCon = permanentScores.con + (session.statIncreases?.con || 0);
   const conModifier = Math.floor((totalCon - 10) / 2);
   if (session.classHitDie !== canonicalStep.classHitDie) {
     return { valid: false, reason: `Class hit die d${session.classHitDie} does not match canonical class hit die d${canonicalStep.classHitDie}.` };
@@ -445,9 +449,9 @@ export async function validateLevelUpCommit(character: Character, session: Activ
         if (typeof inc !== 'number' || inc < 0 || inc > 2) {
           return { valid: false, reason: `Invalid ASI point increment ${inc} for ${statKey}.` };
         }
-        const currentVal = (character.stats as any)[statKey] || 10;
-        if (currentVal + inc > 20) {
-          return { valid: false, reason: `Attribute ${statKey.toUpperCase()} cannot exceed 20.` };
+        const currentVal = permanentScores[statKey as keyof typeof permanentScores];
+        if (!canApplyAbilityScoreIncrease(currentVal, inc)) {
+          return { valid: false, reason: `Attribute ${statKey.toUpperCase()} cannot exceed 20 after permanent bonuses.` };
         }
         pointsAllocated += inc;
       }

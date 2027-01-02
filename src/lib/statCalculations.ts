@@ -1,4 +1,5 @@
 import { Character } from "../store/useCharacterStore";
+import { resolvePermanentAbilityScores } from "./abilityScoreAllocation";
 import { getModifier } from "./npcGeneratorUtils";
 import { resolveItemMetadata, isProficientWithEquipment } from "./equipmentCompatibility";
 
@@ -197,7 +198,7 @@ export function getEffectiveStats(character: Character | undefined): Character['
   const baseStats = character?.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
   if (!character) return baseStats;
 
-  const effectiveStats = { ...baseStats };
+  const effectiveStats = resolvePermanentAbilityScores(baseStats, character.abilityScoreBonuses);
   const bonuses = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
   const sets = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
 
@@ -283,7 +284,7 @@ export function getEffectiveStats(character: Character | undefined): Character['
 
   const statsKeys: (keyof Character['stats'])[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   statsKeys.forEach(s => {
-    // Add bonuses first
+    // Equipment, traits and feature modifiers layer on top of permanent scores.
     effectiveStats[s] = safeNum(effectiveStats[s]) + bonuses[s];
     
     // Apply set value if it's higher than the current value
@@ -294,12 +295,12 @@ export function getEffectiveStats(character: Character | undefined): Character['
 
   // Attach the modifiers info for UI indicators (optional, but good for debugging/UX)
   (effectiveStats as any)._isModified = {
-    str: bonuses.str !== 0 || sets.str > baseStats.str,
-    dex: bonuses.dex !== 0 || sets.dex > baseStats.dex,
-    con: bonuses.con !== 0 || sets.con > baseStats.con,
-    int: bonuses.int !== 0 || sets.int > baseStats.int,
-    wis: bonuses.wis !== 0 || sets.wis > baseStats.wis,
-    cha: bonuses.cha !== 0 || sets.cha > baseStats.cha,
+    str: safeNum(character.abilityScoreBonuses?.str) !== 0 || bonuses.str !== 0 || sets.str > baseStats.str,
+    dex: safeNum(character.abilityScoreBonuses?.dex) !== 0 || bonuses.dex !== 0 || sets.dex > baseStats.dex,
+    con: safeNum(character.abilityScoreBonuses?.con) !== 0 || bonuses.con !== 0 || sets.con > baseStats.con,
+    int: safeNum(character.abilityScoreBonuses?.int) !== 0 || bonuses.int !== 0 || sets.int > baseStats.int,
+    wis: safeNum(character.abilityScoreBonuses?.wis) !== 0 || bonuses.wis !== 0 || sets.wis > baseStats.wis,
+    cha: safeNum(character.abilityScoreBonuses?.cha) !== 0 || bonuses.cha !== 0 || sets.cha > baseStats.cha,
   };
 
   return effectiveStats;
@@ -575,6 +576,10 @@ export function calculateMaxSpellSlots(character: Character): Record<string, num
             slots[(i + 1).toString()] = count;
         });
     } else if (['paladin', 'ranger'].includes(charClass)) {
+        // Under 2014 rules, Paladins and Rangers do not gain Spellcasting until level 2.
+        if (character.ruleset !== '2024' && level < 2) {
+            return {};
+        }
         const halfLevel = Math.ceil(level / 2);
         const halfSlots = FULL_CASTER_PROGRESSION[halfLevel] || [0];
         halfSlots.forEach((count, i) => {

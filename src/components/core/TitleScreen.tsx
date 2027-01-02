@@ -12,6 +12,7 @@ import { GameIcon } from '../../game_icons';
 import { cn } from '../../lib/utils';
 import { ChromaKeyImage } from '../ui/ChromaKeyImage';
 import { CharacterPanelStats } from '../character/panel/CharacterPanelStats';
+import { getEffectiveStats } from '../../lib/statCalculations';
 
 export const TitleScreen: React.FC = () => {
   const { 
@@ -130,6 +131,12 @@ export const TitleScreen: React.FC = () => {
   };
 
   const selectedChar = selectedSlotIndex !== null ? mainCharacterSlots[selectedSlotIndex] : null;
+  const selectedCharStats = selectedChar?.stats &&
+    ['str', 'dex', 'con', 'int', 'wis', 'cha'].every(key =>
+      Number.isFinite((selectedChar.stats as any)[key])
+    )
+      ? getEffectiveStats(selectedChar)
+      : null;
 
   return (
     <div 
@@ -290,7 +297,7 @@ export const TitleScreen: React.FC = () => {
 
                       {/* Level Badge Overlay (Placed at the bottom-right corner) */}
                       <div className="absolute bottom-3 right-3 bg-amber-500 text-stone-950 text-[8.5px] font-black px-2 py-0.5 rounded shadow-sm uppercase tracking-wider z-20">
-                        L{char.level || 1}
+                        {char.level >= 1 ? `L${char.level}` : 'L—'}
                       </div>
                     </div>
                   </>
@@ -378,7 +385,7 @@ export const TitleScreen: React.FC = () => {
                       {selectedChar.name}
                     </h3>
                     <p className="text-sm text-stone-300 font-extrabold uppercase tracking-widest">
-                      Level {selectedChar.level || 1} • {formatText(selectedChar.subrace || selectedChar.race)} {formatText(selectedChar.subclass || selectedChar.class)}
+                      {selectedChar.level >= 1 ? `Level ${selectedChar.level}` : 'Level unverified'} • {formatText(selectedChar.subrace || selectedChar.race)} {formatText(selectedChar.subclass || selectedChar.class)}
                     </p>
                     
                     <div className="mt-4 space-y-1.5 text-xs text-stone-400">
@@ -397,8 +404,8 @@ export const TitleScreen: React.FC = () => {
                       Ability Scores
                     </span>
                     <div className="grid grid-cols-6 gap-2 text-center">
-                      {Object.entries(selectedChar.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }).map(([stat, val]) => {
-                        const score = val as number;
+                      {selectedCharStats ? (['str', 'dex', 'con', 'int', 'wis', 'cha'] as const).map((stat) => {
+                        const score = selectedCharStats[stat];
                         const mod = Math.floor((score - 10) / 2);
                         const modSign = mod >= 0 ? `+${mod}` : `${mod}`;
                         return (
@@ -408,7 +415,9 @@ export const TitleScreen: React.FC = () => {
                             <span className="text-[8.5px] text-stone-500 font-bold mt-1 leading-none">({modSign})</span>
                           </div>
                         );
-                      })}
+                      }) : (
+                        <p className="col-span-6 text-center text-xs text-stone-400">Ability scores are incomplete in this save.</p>
+                      )}
                     </div>
                   </div>
 

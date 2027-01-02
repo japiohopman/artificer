@@ -2,6 +2,7 @@ import React from 'react';
 import { Character, useCharacterStore } from '../../../store/useCharacterStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { calculateDerivedStats } from '../../../lib/statCalculations';
+import { hasCompleteAbilityScores } from '../../../lib/abilityScoreAllocation';
 import { isEligibleForLevelUp } from '../../../lib/progressionUtils';
 import { CharacterPanelAbilities } from './CharacterPanelAbilities';
 import { GameIcon } from '../../../game_icons';
@@ -26,14 +27,23 @@ export const CharacterPanelStats: React.FC<CharacterPanelStatsProps> = ({
 }) => {
   if (!character) return null;
 
-  const derivedStats = calculateDerivedStats(character as Character);
-  const eligible = isEligibleForLevelUp(character);
+  const hasVerifiedAbilityScores = hasCompleteAbilityScores(character.stats);
+  const derivedStats = hasVerifiedAbilityScores ? calculateDerivedStats(character as Character) : null;
+  const eligible = hasVerifiedAbilityScores && isEligibleForLevelUp(character);
 
-  const speedText = character.race ? `${derivedStats.speed} FT` : '—';
-  const initiativeText = derivedStats.initiative >= 0 ? `+${derivedStats.initiative}` : `${derivedStats.initiative}`;
-  const acText = `${derivedStats.ac}`;
-  const attackBonusText = derivedStats.attackBonus >= 0 ? `+${derivedStats.attackBonus}` : `${derivedStats.attackBonus}`;
-  const spellAtkText = derivedStats.spellAttackBonus >= 0 ? `+${derivedStats.spellAttackBonus}` : `${derivedStats.spellAttackBonus}`;
+  const speedText = derivedStats && character.race ? `${derivedStats.speed} FT` : '—';
+  const initiativeText = derivedStats
+    ? (derivedStats.initiative >= 0 ? `+${derivedStats.initiative}` : `${derivedStats.initiative}`)
+    : '—';
+  const acText = derivedStats ? `${derivedStats.ac}` : '—';
+  const attackBonusText = derivedStats
+    ? (derivedStats.attackBonus >= 0 ? `+${derivedStats.attackBonus}` : `${derivedStats.attackBonus}`)
+    : '—';
+  const spellAtkText = derivedStats
+    ? (derivedStats.spellAttackBonus >= 0 ? `+${derivedStats.spellAttackBonus}` : `${derivedStats.spellAttackBonus}`)
+    : '—';
+  const proficiencyText = derivedStats ? `+${derivedStats.proficiencyBonus}` : '—';
+  const perceptionText = derivedStats ? String(derivedStats.passivePerception) : '—';
 
   const handleLevelUpClick = () => {
     handlePanelStatsLevelUpClick(character.id!);
@@ -47,7 +57,7 @@ export const CharacterPanelStats: React.FC<CharacterPanelStatsProps> = ({
             <GameIcon name="shield" size={14} color="#D4AF37" />
             <div className="flex flex-col">
               <span className="text-[7px] text-stone-400 font-black uppercase leading-none mb-0.5">AC</span>
-              <span className="text-[12px] font-header font-black text-white leading-none">{derivedStats.ac}</span>
+              <span className="text-[12px] font-header font-black text-white leading-none">{acText}</span>
             </div>
           </div>
           <div className="flex items-center gap-2 bg-stone-900/40 p-2 rounded border border-white/5">
@@ -75,14 +85,14 @@ export const CharacterPanelStats: React.FC<CharacterPanelStatsProps> = ({
             <GameIcon name="magic_effect" size={14} color="#D4AF37" />
             <div className="flex flex-col">
               <span className="text-[7px] text-stone-400 font-black uppercase leading-none mb-0.5">PROF</span>
-              <span className="text-[12px] font-header font-black text-white leading-none">+{derivedStats.proficiencyBonus}</span>
+              <span className="text-[12px] font-header font-black text-white leading-none">{proficiencyText}</span>
             </div>
           </div>
           <div className="flex items-center gap-2 bg-stone-900/40 p-2 rounded border border-white/5">
             <GameIcon name="eye" size={14} color="#D4AF37" />
             <div className="flex flex-col">
               <span className="text-[7px] text-stone-400 font-black uppercase leading-none mb-0.5">PERC</span>
-              <span className="text-[12px] font-header font-black text-white leading-none">{derivedStats.passivePerception}</span>
+              <span className="text-[12px] font-header font-black text-white leading-none">{perceptionText}</span>
             </div>
           </div>
         </div>
@@ -127,7 +137,7 @@ export const CharacterPanelStats: React.FC<CharacterPanelStatsProps> = ({
           {/* Proficiency Bonus */}
           <div className="bg-white/90 border border-dragon-gold/30 rounded px-1.5 py-0.5 shadow-2xs flex items-center gap-1 w-full justify-between">
             <GameIcon name="magic_effect" size={10} color="#D4AF37" className="shrink-0" />
-            <span className="text-[8.5px] font-header font-black text-dragon-darkRed leading-none">+{derivedStats.proficiencyBonus} PROF</span>
+            <span className="text-[8.5px] font-header font-black text-dragon-darkRed leading-none">{proficiencyText} PROF</span>
           </div>
 
           {/* Attack Bonus */}
@@ -139,11 +149,11 @@ export const CharacterPanelStats: React.FC<CharacterPanelStatsProps> = ({
           {/* Passive Perception */}
           <div className="bg-white/90 border border-dragon-gold/30 rounded px-1.5 py-0.5 shadow-2xs flex items-center gap-1 w-full justify-between">
             <GameIcon name="eye" size={10} color="#D4AF37" className="shrink-0" />
-            <span className="text-[8.5px] font-header font-black text-dragon-darkRed leading-none">{derivedStats.passivePerception} PERC</span>
+            <span className="text-[8.5px] font-header font-black text-dragon-darkRed leading-none">{perceptionText} PERC</span>
           </div>
 
           {/* Spellcasting DC / Atk if spellcaster */}
-          {derivedStats.spellSaveDC > 8 && (
+          {derivedStats && derivedStats.spellSaveDC > 8 && (
             <div className="bg-white/90 border border-dragon-gold/30 rounded px-1.5 py-0.5 shadow-2xs flex items-center gap-1 w-full justify-between">
               <GameIcon name="magic_effect" size={10} color="#8B0000" className="shrink-0" />
               <span className="text-[8.5px] font-header font-black text-dragon-darkRed leading-none">DC {derivedStats.spellSaveDC} ({spellAtkText})</span>
@@ -151,7 +161,7 @@ export const CharacterPanelStats: React.FC<CharacterPanelStatsProps> = ({
           )}
 
           {/* Non-proficient warning badge if any equipped item lacks proficiency */}
-          {derivedStats.nonProficientEquippedItems && derivedStats.nonProficientEquippedItems.length > 0 && (
+          {derivedStats && derivedStats.nonProficientEquippedItems.length > 0 && (
             <div
               className="bg-red-950/80 border border-red-500/80 text-red-200 rounded px-1.5 py-0.5 shadow-2xs flex items-center gap-1 w-full justify-between"
               title={`Not proficient with equipped: ${derivedStats.nonProficientEquippedItems.map(i => i.itemName).join(', ')}`}
