@@ -95,8 +95,8 @@ export function createRulesetResetCharacterState(prevChar: Partial<Character>, r
     items: {},
     containers: {},
     equipment: { containerId: '', slots: [] },
+    // A ruleset change clears rule-specific background choices but keeps the selected allocation method.
     choices: {
-      ...prevChar.choices,
       ability_score_method: prevChar.choices?.ability_score_method || ['standard']
     }
   };
@@ -179,6 +179,21 @@ export function evaluateMissingRequiredSteps(newChar: Partial<Character>, select
       icon: 'dice',
       reason: abilityScoreValidation.reason || 'Ability scores are incomplete'
     });
+  }
+
+  if (newChar.ruleset === '2024') {
+    const backgroundValidation = validate2024BackgroundAbilityScores(
+      newChar.choices?.background_ability_scores,
+      newChar.choices?.background_ability_allowed || []
+    );
+    if (!backgroundValidation.valid) {
+      missing.push({
+        stepId: 'stats',
+        label: 'Background Ability Score Increases',
+        icon: 'dice',
+        reason: backgroundValidation.reason || 'Complete the 2024 background ability-score increases'
+      });
+    }
   }
 
   return missing;
@@ -685,7 +700,13 @@ export const CharacterCreator: React.FC = () => {
         case 'alignment': return !!newChar.alignment;
         case 'stats': {
           const method = resolveAbilityScoreMethod(newChar.choices?.ability_score_method);
-          return validateAbilityScoreAllocation(newChar.stats, method).valid;
+          const baseScoresValid = validateAbilityScoreAllocation(newChar.stats, method).valid;
+          if (!baseScoresValid) return false;
+          if (newChar.ruleset !== '2024') return true;
+          return validate2024BackgroundAbilityScores(
+            newChar.choices?.background_ability_scores,
+            newChar.choices?.background_ability_allowed || []
+          ).valid;
         }
         case 'appearance': return true;
         default: return true;
@@ -776,7 +797,7 @@ export const CharacterCreator: React.FC = () => {
 
         if (cData?.hit_die) {
             const baseConstitution = newChar.stats?.con;
-            if (!Number.isInteger(baseConstitution)) {
+            if (typeof baseConstitution !== 'number' || !Number.isInteger(baseConstitution)) {
               throw new Error('Cannot finalize character without a valid Constitution score.');
             }
             const totalConstitution = baseConstitution + abilityScoreBonuses.con;
@@ -1149,14 +1170,18 @@ const StepContent: React.FC<{
                     });
                 }
 
-                // 2024 Background Ability Score Increases default choices
-                if (prev.ruleset === '2024' && bgData?.allowed_ability_scores) {
+                // Persist the permitted options so the parent wizard can validate before leaving Attributes.
+                if (prev.ruleset === '2024' && Array.isArray(bgData?.allowed_ability_scores)) {
                     const allowed = bgData.allowed_ability_scores;
+                    newChoices.background_ability_allowed = [...allowed];
                     if (allowed.length >= 2) {
                         newChoices.background_ability_scores = [allowed[0], allowed[0], allowed[1]];
-                    } else if (allowed.length === 1) {
-                        newChoices.background_ability_scores = [allowed[0], allowed[0], allowed[0]];
+                    } else {
+                        delete newChoices.background_ability_scores;
                     }
+                } else {
+                    delete newChoices.background_ability_allowed;
+                    delete newChoices.background_ability_scores;
                 }
 
                 // Handle Origin Feat structure
