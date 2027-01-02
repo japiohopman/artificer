@@ -137,6 +137,10 @@ export const TitleScreen: React.FC = () => {
     )
       ? getEffectiveStats(selectedChar)
       : null;
+  const selectedPortraitSource = selectedChar?.imageUrl || selectedChar?.avatarUrl;
+  const selectedPortraitUrl = selectedChar && selectedPortraitSource
+    ? normalizeImageUrl(selectedPortraitSource, 'character', selectedChar.id)
+    : '';
 
   return (
     <div 
@@ -199,7 +203,7 @@ export const TitleScreen: React.FC = () => {
             />
             <span className="text-red-600">Dragons</span>
           </h1>
-          <p className="text-amber-500/70 font-header uppercase tracking-[0.45em] text-[8px] drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]">
+          <p className="text-[#8b3a2f]/75 font-header uppercase tracking-[0.45em] text-[8px] drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]">
             The Arcane Forge & Database
           </p>
         </motion.div>
@@ -216,7 +220,7 @@ export const TitleScreen: React.FC = () => {
                 transition={{ duration: 0.2 }}
                 className="flex flex-col items-center"
               >
-                <span className="text-[10px] font-black uppercase tracking-[0.25em] text-stone-500">
+                <span className="text-[10px] font-black uppercase tracking-[0.25em] text-[#7b614b]">
                   Selected Hero
                 </span>
                 <h2 className="text-2xl md:text-3xl font-header font-black text-amber-500 uppercase tracking-widest mt-1 drop-shadow-[0_0_20px_rgba(245,158,11,0.45)]">
@@ -278,7 +282,7 @@ export const TitleScreen: React.FC = () => {
                       <h4 className="text-sm font-header font-black text-amber-500 uppercase tracking-wider truncate leading-none mb-1">
                         {char.name}
                       </h4>
-                      <p className="text-[8.5px] text-stone-400 font-extrabold uppercase tracking-widest truncate leading-none">
+                      <p className="text-[8.5px] text-[#765b42] font-extrabold uppercase tracking-widest truncate leading-none">
                         {formatText(char.subrace || char.race)} • {formatText(char.subclass || char.class)}
                       </p>
                     </div>
@@ -308,7 +312,7 @@ export const TitleScreen: React.FC = () => {
                       <GameIcon name="plus" size={16} color="currentColor" />
                     </div>
                     <span className="text-[8px] font-black text-stone-600 uppercase tracking-widest block mb-1">SLOT 0{index + 1}</span>
-                    <h3 className="font-header text-sm font-black text-stone-500 group-hover:text-amber-500/80 uppercase tracking-wider transition-colors duration-300">
+                    <h3 className="font-header text-sm font-black text-stone-500 group-hover:text-[#8b3a2f]/85 uppercase tracking-wider transition-colors duration-300">
                       EMPTY SLOT
                     </h3>
                     <p className="text-[8px] text-stone-600 uppercase tracking-tight mt-1 max-w-[180px] leading-normal group-hover:text-stone-400 transition-colors duration-300">
@@ -369,37 +373,62 @@ export const TitleScreen: React.FC = () => {
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.95, y: 15 }}
               transition={{ duration: 0.25, ease: "easeOut" }}
-              className="w-full max-w-3xl bg-[#14100e] border-2 border-amber-600/40 shadow-[0_0_50px_rgba(217,119,6,0.3)] rounded-xl p-6 relative overflow-hidden text-stone-200"
+              className="w-full max-w-4xl max-h-[92vh] overflow-y-auto bg-parchment-100 border-[3px] border-[#9b6b32] shadow-[0_24px_70px_rgba(0,0,0,0.65)] rounded-sm p-4 sm:p-6 md:p-7 relative text-[#3d2516]"
+              style={{
+                backgroundImage: "url('/assets/ui/parchment.jpg')",
+                backgroundColor: "#f5ebd0",
+                backgroundSize: "cover",
+                backgroundPosition: "center"
+              }}
             >
-              {/* Subtle paper texture background */}
-              <div className="absolute inset-0 bg-[#f5ebd0]/[0.02] mix-blend-overlay pointer-events-none" />
+              {/* Paper grain matches the existing CharacterProfile screen. */}
+              <div className="absolute inset-0 bg-paper-texture opacity-20 mix-blend-multiply pointer-events-none" />
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 relative z-10">
                 {/* Left Column: Passport & Biography Info */}
                 <div className="flex flex-col justify-between space-y-4">
-                  <div>
-                    <span className="text-[9px] font-black text-amber-500/70 uppercase tracking-[0.3em] block mb-1">
-                      Hero Passport
-                    </span>
-                    <h3 className="text-2xl md:text-3xl font-header font-black text-amber-500 uppercase tracking-wide leading-none mb-1.5 drop-shadow-[0_0_15px_rgba(245,158,11,0.3)]">
-                      {selectedChar.name}
-                    </h3>
-                    <p className="text-sm text-stone-300 font-extrabold uppercase tracking-widest">
-                      {selectedChar.level >= 1 ? `Level ${selectedChar.level}` : 'Level unverified'} • {formatText(selectedChar.subrace || selectedChar.race)} {formatText(selectedChar.subclass || selectedChar.class)}
-                    </p>
-                    
-                    <div className="mt-4 space-y-1.5 text-xs text-stone-400">
-                      <p className="capitalize">
-                        Background: <span className="text-stone-300 font-semibold">{formatText(selectedChar.background)}</span>
+                  <div className="flex items-start gap-4 sm:gap-5">
+                    <div className="w-24 sm:w-32 h-32 sm:h-40 shrink-0 rounded-sm border-[3px] border-[#9b6b32] bg-[#f5ebd0]/80 p-1 shadow-inner relative overflow-hidden">
+                      {selectedPortraitUrl ? (
+                        <ChromaKeyImage
+                          src={selectedPortraitUrl}
+                          alt={selectedChar.name}
+                          className="w-full h-full object-contain"
+                          maxProcessSize={512}
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-[#8b3a2f]/45">
+                          <GameIcon name="user" size={40} color="currentColor" />
+                        </div>
+                      )}
+                      <div className="absolute inset-1 border border-[#9b6b32]/35 pointer-events-none" />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <span className="text-[9px] font-black text-[#8b3a2f]/75 uppercase tracking-[0.3em] block mb-1">
+                        Hero Passport · Slot 0{(selectedSlotIndex ?? 0) + 1}
+                      </span>
+                      <h3 className="text-2xl md:text-3xl font-header font-black text-[#6f1d1b] uppercase tracking-wide leading-none mb-1.5">
+                        {selectedChar.name}
+                      </h3>
+                      <p className="text-sm text-[#5f4631] font-extrabold uppercase tracking-widest">
+                        {selectedChar.level >= 1 ? 'Level ' + selectedChar.level : 'Level unverified'} • {formatText(selectedChar.subrace || selectedChar.race)} {formatText(selectedChar.subclass || selectedChar.class)}
                       </p>
-                      <p className="capitalize">
-                        Alignment: <span className="text-stone-300 font-semibold">{formatText(selectedChar.alignment)}</span>
+                      <div className="mt-4 space-y-1.5 text-xs text-[#765b42]">
+                        <p className="capitalize">
+                          Background: <span className="text-[#3d2516] font-semibold">{formatText(selectedChar.background)}</span>
+                        </p>
+                        <p className="capitalize">
+                          Alignment: <span className="text-[#3d2516] font-semibold">{formatText(selectedChar.alignment)}</span>
+                        </p>
+                      </div>
+                      <p className="mt-3 text-[8px] font-black uppercase tracking-[0.2em] text-[#8b3a2f]/65">
+                        Identity portrait
                       </p>
                     </div>
                   </div>
-
                   {/* Ability Scores Panel (Moved from cards to preview overlay) */}
-                  <div className="bg-stone-950/50 border border-stone-900/60 rounded-lg p-3">
+                  <div className="bg-white/35 border border-[#a87535]/35 rounded-sm p-3 shadow-inner">
                     <span className="text-[9px] font-black text-amber-500/80 uppercase tracking-widest block mb-2.5">
                       Ability Scores
                     </span>
@@ -409,9 +438,9 @@ export const TitleScreen: React.FC = () => {
                         const mod = Math.floor((score - 10) / 2);
                         const modSign = mod >= 0 ? `+${mod}` : `${mod}`;
                         return (
-                          <div key={stat} className="bg-stone-900/40 border border-stone-850/60 rounded p-1.5 flex flex-col items-center">
+                          <div key={stat} className="bg-white/45 border border-[#a87535]/30 rounded-sm p-1.5 flex flex-col items-center">
                             <span className="text-[7.5px] font-black text-amber-500/70 uppercase leading-none">{stat}</span>
-                            <span className="text-sm font-bold text-stone-200 mt-1 leading-none">{score}</span>
+                            <span className="text-sm font-bold text-[#3d2516] mt-1 leading-none">{score}</span>
                             <span className="text-[8.5px] text-stone-500 font-bold mt-1 leading-none">({modSign})</span>
                           </div>
                         );
@@ -422,7 +451,7 @@ export const TitleScreen: React.FC = () => {
                   </div>
 
                   {/* Lore Note: Last Journal Entry (Netherlands: Last Journal Entry) */}
-                  <div className="bg-stone-950/30 border border-stone-900/50 rounded-lg p-3 space-y-1">
+                  <div className="bg-white/30 border border-[#a87535]/30 rounded-sm p-3 space-y-1">
                     <div className="flex items-center gap-1.5 text-stone-400">
                       <GameIcon name="magic_effect" size={10} color="#92400E" />
                       <span className="text-[9px] font-black uppercase tracking-widest">Last Journal Entry</span>
@@ -443,8 +472,8 @@ export const TitleScreen: React.FC = () => {
                     <CharacterPanelStats character={selectedChar} variant="compact" />
 
                     {/* Wealth */}
-                    <div className="bg-stone-950/40 border border-stone-900/50 rounded p-2.5 flex items-center gap-3">
-                      <div className="p-1.5 bg-yellow-950/30 rounded border border-yellow-900/20 text-yellow-500 flex items-center justify-center">
+                    <div className="bg-white/35 border border-[#a87535]/30 rounded-sm p-2.5 flex items-center gap-3">
+                      <div className="p-1.5 bg-[#d6bb79]/30 rounded-sm border border-[#aa7b34]/30 text-[#8a5b18] flex items-center justify-center">
                         <GameIcon name="money" size={11} color="currentColor" />
                       </div>
                       <div className="flex flex-col">
@@ -456,14 +485,14 @@ export const TitleScreen: React.FC = () => {
                     </div>
 
                     {/* XP Progress */}
-                    <div className="bg-stone-950/30 border border-stone-900/50 rounded p-3 space-y-1.5">
+                    <div className="bg-white/30 border border-[#a87535]/30 rounded-sm p-3 space-y-1.5">
                       <div className="flex justify-between text-[8px] font-black text-stone-400 uppercase tracking-wider">
                         <span>Experience Points</span>
                         <span>{selectedChar.xp || 0} XP</span>
                       </div>
-                      <div className="h-1.5 bg-stone-950 rounded-full overflow-hidden border border-stone-900/50">
+                      <div className="h-1.5 bg-[#a5773b]/20 rounded-full overflow-hidden border border-[#a87535]/30">
                         <div
-                          className="h-full bg-gradient-to-r from-purple-600 to-indigo-500 rounded-full"
+                          className="h-full bg-gradient-to-r from-[#9d3a30] to-[#c18a35] rounded-full"
                           style={{ width: `${Math.min(100, ((selectedChar.xp || 0) % 1000) / 10)}%` }}
                         />
                       </div>
@@ -476,7 +505,7 @@ export const TitleScreen: React.FC = () => {
                       {/* Close Button */}
                       <button
                         onClick={() => setIsOverlayOpen(false)}
-                        className="flex-1 bg-stone-950 hover:bg-stone-900 text-stone-300 py-3 px-4 rounded font-black text-xs uppercase tracking-widest border border-stone-800 hover:border-amber-500/20 transition-all duration-200"
+                        className="flex-1 bg-white/45 hover:bg-white/75 text-[#5b3822] py-3 px-4 rounded-sm font-black text-xs uppercase tracking-widest border border-[#a87535]/45 hover:border-[#8b3a2f]/50 transition-all duration-200"
                       >
                         Return to Camp
                       </button>
@@ -511,9 +540,9 @@ export const TitleScreen: React.FC = () => {
               </div>
 
               {/* Modal footer status */}
-              <div className="border-t border-stone-900 mt-4 pt-3 flex justify-between items-center text-[9px] text-stone-500 font-bold relative z-10">
+              <div className="border-t border-[#a87535]/40 mt-4 pt-3 flex justify-between items-center text-[9px] text-[#7b614b] font-bold relative z-10">
                 <span>LAST PLAYED: {formatLastSaved(selectedChar.lastSaved).toUpperCase()}</span>
-                <span className="text-[8px] font-black text-amber-500/40 uppercase tracking-widest">
+                <span className="text-[8px] font-black text-[#8b3a2f]/70 uppercase tracking-widest">
                   PORT Manifest Verified // {selectedChar.id.slice(0, 8)}
                 </span>
               </div>
